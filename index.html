@@ -1,0 +1,1031 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ja-doi-check｜日本語原稿の DOI・arXiv 公開前照合チェッカー</title>
+  <style>
+    :root {
+      --bg: #f6f7f9;
+      --surface: #ffffff;
+      --border: #d8dee6;
+      --text: #1b2430;
+      --muted: #526071;
+      --accent: #1d4ed8;
+      --accent-hover: #1e40af;
+      --ok-bg: #ecfdf5;
+      --ok-fg: #065f46;
+      --ok-bd: #a7f3d0;
+      --warn-bg: #fffbeb;
+      --warn-fg: #92400e;
+      --warn-bd: #fde68a;
+      --err-bg: #fef2f2;
+      --err-fg: #991b1b;
+      --err-bd: #fecaca;
+      --unk-bg: #f1f5f9;
+      --unk-fg: #334155;
+      --unk-bd: #cbd5e1;
+      --radius: 10px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Yu Gothic UI", "Meiryo", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+    }
+    .wrap {
+      max-width: 1040px;
+      margin: 0 auto;
+      padding: 24px 16px 64px;
+    }
+    header {
+      margin-bottom: 20px;
+    }
+    h1 {
+      font-size: 1.55rem;
+      margin: 0 0 6px;
+      letter-spacing: -0.01em;
+    }
+    .subtitle {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.95rem;
+    }
+    .notice-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 12px;
+      margin: 16px 0 20px;
+    }
+    .notice {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--accent);
+      border-radius: var(--radius);
+      padding: 12px 14px;
+      font-size: 0.88rem;
+    }
+    .notice.boundary {
+      border-left-color: #b45309;
+    }
+    .notice strong {
+      display: block;
+      margin-bottom: 3px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+      margin-bottom: 18px;
+    }
+    .card h2 {
+      font-size: 1.08rem;
+      margin: 0 0 10px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .step-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--accent);
+      color: #fff;
+      font-size: 0.78rem;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+    }
+    .samples {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    button {
+      font: inherit;
+      cursor: pointer;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      padding: 8px 14px;
+      font-size: 0.9rem;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    button:hover:not(:disabled) {
+      background: #f1f5f9;
+      border-color: #94a3b8;
+    }
+    button.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+      font-weight: 600;
+    }
+    button.primary:hover:not(:disabled) {
+      background: var(--accent-hover);
+    }
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+    .samples button {
+      font-size: 0.82rem;
+      padding: 6px 10px;
+    }
+    textarea {
+      width: 100%;
+      min-height: 170px;
+      padding: 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font: 0.92rem/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, "Yu Gothic UI", monospace;
+      resize: vertical;
+      color: var(--text);
+      background: #fcfcfd;
+    }
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      margin-top: 12px;
+    }
+    .muted { color: var(--muted); font-size: 0.86rem; }
+    .preview-box {
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px 14px;
+      margin-top: 12px;
+      font-size: 0.88rem;
+    }
+    .preview-list {
+      margin: 8px 0 0;
+      padding-left: 18px;
+    }
+    .preview-list li {
+      margin-bottom: 4px;
+    }
+    .endpoint-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 8px;
+    }
+    .tag {
+      display: inline-block;
+      font-size: 0.78rem;
+      background: #e2e8f0;
+      color: #1e293b;
+      padding: 2px 8px;
+      border-radius: 6px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      word-break: break-all;
+    }
+    .summary-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 14px;
+      align-items: center;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      border: 1px solid transparent;
+    }
+    .pill.ok { background: var(--ok-bg); color: var(--ok-fg); border-color: var(--ok-bd); }
+    .pill.warn { background: var(--warn-bg); color: var(--warn-fg); border-color: var(--warn-bd); }
+    .pill.err { background: var(--err-bg); color: var(--err-fg); border-color: var(--err-bd); }
+    .pill.unk { background: var(--unk-bg); color: var(--unk-fg); border-color: var(--unk-bd); }
+    .result-item {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px;
+      margin-bottom: 12px;
+      background: #fff;
+    }
+    .result-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .id-code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-weight: 700;
+      font-size: 0.92rem;
+      word-break: break-all;
+    }
+    .context-quote {
+      background: #f8fafc;
+      border-left: 3px solid #94a3b8;
+      padding: 6px 10px;
+      font-size: 0.85rem;
+      margin: 6px 0 8px;
+      word-break: break-word;
+    }
+    .meta-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.86rem;
+      margin-top: 6px;
+    }
+    .meta-table th {
+      text-align: left;
+      color: var(--muted);
+      width: 110px;
+      padding: 3px 8px 3px 0;
+      vertical-align: top;
+      font-weight: 600;
+    }
+    .meta-table td {
+      padding: 3px 0;
+      word-break: break-word;
+    }
+    .caution-note {
+      margin-top: 8px;
+      padding: 7px 10px;
+      border-radius: 6px;
+      background: #fffbeb;
+      border: 1px solid #fde68a;
+      color: #78350f;
+      font-size: 0.83rem;
+    }
+    .human-check {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 10px;
+      padding-top: 8px;
+      border-top: 1px dashed var(--border);
+      font-size: 0.86rem;
+    }
+    .human-check input { width: 16px; height: 16px; }
+    .hidden { display: none; }
+    details summary {
+      cursor: pointer;
+      font-weight: 600;
+      color: var(--text);
+    }
+    table.bench {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.83rem;
+      margin-top: 10px;
+    }
+    table.bench th, table.bench td {
+      border: 1px solid var(--border);
+      padding: 6px 8px;
+      text-align: left;
+      vertical-align: top;
+    }
+    table.bench th { background: #f1f5f9; }
+    a { color: var(--accent); }
+    .progress {
+      font-size: 0.88rem;
+      color: var(--accent);
+      font-weight: 600;
+    }
+    @media (max-width: 520px) {
+      .wrap { padding: 16px 12px 48px; }
+      .card { padding: 14px; }
+      .meta-table th { width: 88px; }
+    }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>ja-doi-check｜日本語原稿の DOI・arXiv 公開前照合チェッカー</h1>
+    <p class="subtitle">Crossref・JaLC（J-STAGE / 国立国会図書館 / CiNii）・DataCite（arXiv）を登録機関ごとに照会し、日本語原稿の出典ミスと取り違えを点検します。</p>
+  </header>
+
+  <div class="notice-grid">
+    <div class="notice">
+      <strong>外部送信の範囲（2段階確認）</strong>
+      原稿の本文は外部サーバーへ送りません。最初に端末内だけで DOI・arXiv ID を抽出し、<strong>送信する識別子と照会先 API</strong> を画面で確認してから照会を実行します。
+    </div>
+    <div class="notice boundary">
+      <strong>照合する範囲</strong>
+      DOI・arXiv ID のある行が対象です。「書誌一致」は表題が合ったことを示します。年は両方に記載がある時に比べます。出典が本文の主張を支えるかは、原文を開いて確認してください。
+    </div>
+  </div>
+
+  <section class="card">
+    <h2><span class="step-badge">手順 1</span> 原稿または参考文献リストを貼り付けて抽出（端末内のみ）</h2>
+    <div class="samples">
+      <button type="button" id="sampleMix">見本1：日本語レポート総合（JaLC・Crossref・arXiv・全角・途中切れ・別文献・限界例）</button>
+      <button type="button" id="sampleOrd">見本2：途中切れ DOI の再現（10.1038/s41557）</button>
+      <button type="button" id="sampleJalc">見本3：JaLC 登録の日本語論文のみ（Crossref では 404 になる例）</button>
+      <button type="button" id="clearBtn">クリア</button>
+    </div>
+    <textarea id="inputText" aria-label="原稿または参考文献リスト" placeholder="参考文献は1行に1件。表題を「」で囲むと登録書誌と比較できます。"></textarea>
+    <div class="actions">
+      <button type="button" class="primary" id="extractBtn">① 識別子をローカル抽出（外部送信なし）</button>
+      <span class="muted" id="extractStatus" role="status">まだ抽出していません。</span>
+    </div>
+
+    <div id="previewPanel" class="preview-box hidden">
+      <strong>外部へ送信する識別子と照会先の事前確認</strong>
+      <p class="muted" style="margin:4px 0 6px;">下の識別子だけをブラウザから各公開 API へ送信します（原稿の文章は送信しません）。</p>
+      <div class="endpoint-tags">
+        <span class="tag">https://doi.org/doiRA/{DOI}</span>
+        <span class="tag">https://doi.org/api/handles/{DOI}</span>
+        <span class="tag">https://api.crossref.org/works/{DOI}</span>
+        <span class="tag">https://cir.nii.ac.jp/opensearch/all?q={DOI}&amp;format=json</span>
+        <span class="tag">https://api.openalex.org/works/https://doi.org/{DOI}</span>
+        <span class="tag">https://api.datacite.org/dois/{DOI}</span>
+      </div>
+      <ol id="previewList" class="preview-list"></ol>
+      <div class="actions">
+        <button type="button" class="primary" id="verifyBtn">② 上の識別子を公式 API へ照会する</button>
+        <span class="progress" id="verifyProgress" role="status"></span>
+      </div>
+    </div>
+  </section>
+
+  <section id="resultSection" class="card hidden">
+    <h2><span class="step-badge">手順 2</span> 照合結果と人手確認表</h2>
+    <div class="summary-bar" id="summaryBar"></div>
+    <div class="actions" style="margin: 0 0 14px;">
+      <button type="button" id="copyMdBtn">Markdown 修正表をコピー</button>
+      <button type="button" id="downloadCsvBtn">CSV をダウンロード（Excel 対応）</button>
+      <span class="muted" id="exportMsg"></span>
+    </div>
+    <div id="resultsContainer"></div>
+  </section>
+
+  <section class="card">
+    <details>
+      <summary>なぜ JaLC に照会するのか</summary>
+      <p class="muted" style="margin-top:8px;">
+        2026年12月23日の実測では、人工知能学会誌（<code>10.11517/jjsai.38.1_1</code>）や国立国会図書館博士論文（<code>10.11501/3107269</code>）など JaLC 登録の日本語論文 DOI は、Crossref API・OpenAlex API の双方で HTTP 404 を返しました。
+        Crossref 単体で「見つからない」と判定すると、実在する日本の学術論文を誤って未登録扱いします。本ツールは必ず <code>doi.org/doiRA</code> と <code>doi.org/api/handles</code> で登録機関を確認し、JaLC の場合は CiNii Research OpenSearch API へ照会します。
+      </p>
+      <p class="muted" style="margin-top:8px;">
+        表題の翻訳や版違いは原文で確かめてください。出力は確認用の一覧として使えます。ソースコードと再現用テストは <a href="https://github.com/TroroOrosi/ja-doi-check" target="_blank" rel="noopener noreferrer">GitHub（TroroOrosi/ja-doi-check）</a> で公開しています。
+      </p>
+    </details>
+  </section>
+</div>
+
+<script>
+(() => {
+  "use strict";
+
+  const DOI_RE = /(?:https?:\/\/(?:dx\.)?doi\.org\/|doi\s*:\s*)?(10\.\d{4,9}\/[^\s"'<>（）「」『』【】［］〔〕。、，．；：！？]+)/gi;
+  const ARXIV_RE = /(?:arxiv\s*:\s*|https?:\/\/arxiv\.org\/(?:abs|pdf)\/)(\d{4}\.\d{4,5}(?:v\d+)?|[a-z-]+(?:\.[A-Z]{2})?\/\d{7}(?:v\d+)?)/gi;
+  const YEAR_RE = /(?<!\d)((?:19|20)\d{2})(?!\d)/g;
+  const QUOTED_TITLE_RE = /[「『"]([^「」『』"\n]{6,180})[」』"]/g;
+
+  const SAMPLES = {
+    mix: [
+      "1. Harris et al. (2020) 「Array programming with NumPy」 doi:10.1038/s41586-020-2649-2",
+      "2. 服部 宏充（2023）「刺激ある AI コミュニティの復活」 https://doi.org/10.11517/jjsai.38.1_1",
+      "3. 参考文献：（ｄｏｉ：１０．１１５０１／３１０７２６９）。",
+      "4. Vaswani et al. (2017) 「Attention Is All You Need」 arXiv:1706.03762",
+      "5. 出典データセット記載の番号：doi:10.1038/s41557",
+      "6. 山田（2024）「大規模言語モデルの日本語医療診断における精度検証」 doi:10.1038/s41586-020-2649-2",
+      "7. 田中（2025）「完全自動研究システムの実証」 doi:10.99999/formeia.nonexistent.2026",
+      "8. 原文確認の練習用の誤った主張：Harris et al. (2020) 「Array programming with NumPy」は日本の古典籍を自動翻刻した研究だ（doi:10.1038/s41586-020-2649-2）。"
+    ].join("\n"),
+    ord: [
+      "公開データセット内の出典列から抽出した例（途中切れ DOI と正常 DOI の対比）：",
+      "- 途中切れの例：doi:10.1038/s41557",
+      "- 完全な Nature 論文 DOI の例（2020）：doi:10.1038/s41586-020-2649-2"
+    ].join("\n"),
+    jalc: [
+      "JaLC 登録の日本語論文（Crossref・OpenAlex 単体では 404 になる実在例）：",
+      "- 服部 宏充（2023）「刺激ある AI コミュニティの復活」 doi:10.11517/jjsai.38.1_1。",
+      "- 田 東（1995）「制御工学におけるRiccati方程式の役割に関する研究」 ｄｏｉ：１０．１１５０１／３１０７２６９。"
+    ].join("\n")
+  };
+
+  function toHalfwidthAscii(text) {
+    let out = "";
+    for (let i = 0; i < text.length; i++) {
+      const code = text.charCodeAt(i);
+      if (code >= 0xFF01 && code <= 0xFF5E) {
+        out += String.fromCharCode(code - 0xFEE0);
+      } else if (code === 0x3000) {
+        out += " ";
+      } else {
+        out += text[i];
+      }
+    }
+    return out;
+  }
+
+  function cleanDoiTail(doi) {
+    const orig = doi;
+    const notes = [];
+    while (doi.length && ".,;:!?".includes(doi[doi.length - 1])) {
+      doi = doi.slice(0, -1);
+    }
+    for (const [op, cl] of [["(", ")"], ["[", "]"], ["{", "}"]]) {
+      while (doi.endsWith(cl)) {
+        const opens = doi.split(op).length - 1;
+        const closes = doi.split(cl).length - 1;
+        if (closes > opens) doi = doi.slice(0, -1);
+        else break;
+      }
+    }
+    if (doi !== orig) notes.push("末尾の記号を除去");
+    return { doi, notes };
+  }
+
+  function looksTruncated(doi) {
+    const slash = doi.indexOf("/");
+    if (slash < 0) return true;
+    const suffix = doi.slice(slash + 1);
+    if (!suffix || suffix.length <= 7) return true;
+    if ("-._/".includes(suffix[suffix.length - 1])) return true;
+    if (/^[a-zA-Z]{1,4}\d{3,6}$/.test(suffix)) return true;
+    return false;
+  }
+
+  function extractCitations(text) {
+    const items = [];
+    const lines = String(text || "").split(/\r?\n/);
+    lines.forEach((rawLine, index) => {
+      const lineNo = index + 1;
+      if (!rawLine.trim()) return;
+      const normLine = toHalfwidthAscii(rawLine);
+      const hadFullwidth = normLine !== rawLine;
+      let masked = normLine;
+      const seenOnLine = new Set();
+      const lineItems = [];
+
+      DOI_RE.lastIndex = 0;
+      let m;
+      while ((m = DOI_RE.exec(normLine)) !== null) {
+        const rawDoi = m[1];
+        const { doi, notes } = cleanDoiTail(rawDoi);
+        const key = doi.toLowerCase();
+        if (seenOnLine.has(key)) continue;
+        seenOnLine.add(key);
+        masked = masked.replace(m[0], " ");
+        const extractNotes = [...notes];
+        if (hadFullwidth && !rawLine.includes(rawDoi)) {
+          extractNotes.push("全角英数・記号を半角化");
+        } else if (!rawLine.includes(rawDoi) && extractNotes.length === 0) {
+          extractNotes.push("和文記号の境界から抽出");
+        }
+        lineItems.push({
+          lineNo,
+          kind: "doi",
+          rawMatch: m[0],
+          doi,
+          arxivId: null,
+          context: rawLine.trim(),
+          extractNotes
+        });
+      }
+
+      ARXIV_RE.lastIndex = 0;
+      while ((m = ARXIV_RE.exec(normLine)) !== null) {
+        const rawId = m[1];
+        const baseId = rawId.replace(/v\d+$/i, "");
+        const doi = `10.48550/arXiv.${baseId}`;
+        const key = doi.toLowerCase();
+        if (seenOnLine.has(key)) continue;
+        seenOnLine.add(key);
+        masked = masked.replace(m[0], " ");
+        const extractNotes = ["arXiv ID を DataCite DOI へ変換して照会"];
+        if (hadFullwidth && !rawLine.includes(rawId)) {
+          extractNotes.push("全角英数・記号を半角化");
+        }
+        lineItems.push({
+          lineNo,
+          kind: "arxiv",
+          rawMatch: m[0],
+          doi,
+          arxivId: rawId,
+          context: rawLine.trim(),
+          extractNotes
+        });
+      }
+
+      if (lineItems.length > 0) {
+        YEAR_RE.lastIndex = 0;
+        const years = [];
+        let ym;
+        while ((ym = YEAR_RE.exec(masked)) !== null) {
+          years.push(parseInt(ym[1], 10));
+        }
+        QUOTED_TITLE_RE.lastIndex = 0;
+        const titles = [];
+        let tm;
+        while ((tm = QUOTED_TITLE_RE.exec(rawLine)) !== null) {
+          const cand = tm[1].trim();
+          DOI_RE.lastIndex = 0;
+          if (!DOI_RE.test(toHalfwidthAscii(cand))) titles.push(cand);
+        }
+        for (const it of lineItems) {
+          it.hintYear = lineItems.length === 1 && years.length === 1 ? years[0] : null;
+          it.hintTitle = lineItems.length === 1 && titles.length === 1 ? titles[0] : null;
+          items.push(it);
+        }
+      }
+    });
+    return items;
+  }
+
+  function normalizeForSim(s) {
+    return String(s || "")
+      .normalize("NFKC")
+      .toLowerCase()
+      .replace(/[\s\-_.,:;!?/()\[\]{}「」『』【】、。・"'’“”]+/g, "");
+  }
+
+  function bigramDice(a, b) {
+    const na = normalizeForSim(a);
+    const nb = normalizeForSim(b);
+    if (!na || !nb) return 0;
+    if (na.includes(nb) || nb.includes(na)) return 1;
+    if (na.length < 2 || nb.length < 2) return na === nb ? 1 : 0;
+    const sa = new Set();
+    const sb = new Set();
+    for (let i = 0; i < na.length - 1; i++) sa.add(na.slice(i, i + 2));
+    for (let i = 0; i < nb.length - 1; i++) sb.add(nb.slice(i, i + 2));
+    let inter = 0;
+    for (const g of sa) if (sb.has(g)) inter++;
+    return (2 * inter) / (sa.size + sb.size);
+  }
+
+  function encodeDoiPath(doi) {
+    return doi.split("/").map(encodeURIComponent).join("/");
+  }
+
+  async function fetchJson(url, timeoutMs = 12000) {
+    const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
+    try {
+      const res = await fetch(url, {
+        headers: { Accept: "application/json" },
+        signal: ctrl ? ctrl.signal : undefined
+      });
+      if (!res.ok) return { status: res.status, data: null, error: `HTTP ${res.status}` };
+      const data = await res.json();
+      return { status: res.status, data, error: null };
+    } catch (err) {
+      return { status: null, data: null, error: String(err && err.message ? err.message : err) };
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
+  async function fetchCrossref(doi) {
+    const r = await fetchJson(`https://api.crossref.org/works/${encodeDoiPath(doi)}`);
+    if (r.status !== 200 || !r.data || !r.data.message) return null;
+    const msg = r.data.message;
+    const title = Array.isArray(msg.title) && msg.title.length ? msg.title[0] : "";
+    const authors = (msg.author || []).slice(0, 5).map(a =>
+      [a.family, a.given].filter(Boolean).join(" ") || a.name || ""
+    ).filter(Boolean);
+    let year = null;
+    for (const k of ["published-print", "published-online", "issued", "created"]) {
+      const dp = msg[k] && msg[k]["date-parts"] && msg[k]["date-parts"][0];
+      if (dp && dp[0]) { year = parseInt(dp[0], 10); break; }
+    }
+    return { source: "Crossref", title, authors, year, url: msg.URL || `https://doi.org/${doi}` };
+  }
+
+  async function fetchCinii(doi) {
+    const r = await fetchJson(`https://cir.nii.ac.jp/opensearch/all?q=${encodeURIComponent(doi)}&format=json`);
+    if (r.status !== 200 || !r.data || !Array.isArray(r.data.items) || r.data.items.length === 0) return null;
+    const lower = doi.toLowerCase();
+    const chosen = r.data.items.find(it => {
+      const identifiers = [].concat(it["dc:identifier"] || []);
+      return identifiers.some(id => id && id["@type"] === "cir:DOI" &&
+        typeof id["@value"] === "string" && id["@value"].toLowerCase() === lower);
+    });
+    if (!chosen) return null;
+    const dateStr = String(chosen["prism:publicationDate"] || chosen["dc:date"] || "");
+    const ym = dateStr.match(/((?:19|20)\d{2})/);
+    let creators = chosen["dc:creator"] || [];
+    if (typeof creators === "string") creators = [creators];
+    return {
+      source: "CiNii Research",
+      title: chosen.title || "",
+      authors: creators.slice(0, 5).map(String),
+      year: ym ? parseInt(ym[1], 10) : null,
+      url: (chosen.link && chosen.link["@id"]) || `https://doi.org/${doi}`
+    };
+  }
+
+  async function fetchOpenAlex(doi) {
+    const r = await fetchJson(`https://api.openalex.org/works/https://doi.org/${encodeDoiPath(doi)}`);
+    if (r.status !== 200 || !r.data || !r.data.id) return null;
+    const authors = (r.data.authorships || []).slice(0, 5)
+      .map(a => (a.author && a.author.display_name) || "")
+      .filter(Boolean);
+    return {
+      source: "OpenAlex",
+      title: r.data.title || r.data.display_name || "",
+      authors,
+      year: r.data.publication_year || null,
+      url: r.data.doi || `https://doi.org/${doi}`
+    };
+  }
+
+  async function fetchDataCite(doi) {
+    const r = await fetchJson(`https://api.datacite.org/dois/${encodeDoiPath(doi)}`);
+    if (r.status !== 200 || !r.data || !r.data.data || !r.data.data.attributes) return null;
+    const attrs = r.data.data.attributes;
+    const title = Array.isArray(attrs.titles) && attrs.titles[0] ? (attrs.titles[0].title || "") : "";
+    const authors = (attrs.creators || []).slice(0, 5).map(c => c.name || "").filter(Boolean);
+    return {
+      source: "DataCite",
+      title,
+      authors,
+      year: attrs.publicationYear || null,
+      url: attrs.url || `https://doi.org/${doi}`
+    };
+  }
+
+  async function verifyOne(item) {
+    const doi = item.doi;
+    const enc = encodeDoiPath(doi);
+    const checkedAt = new Date().toLocaleString("ja-JP", { hour12: false });
+    const queried = [];
+    const netErr = [];
+
+    const raUrl = `https://doi.org/doiRA/${enc}`;
+    queried.push(raUrl);
+    const rRa = await fetchJson(raUrl);
+    let ra = null;
+    let raNotFound = false;
+    if (rRa.status === 200 && Array.isArray(rRa.data) && rRa.data.length > 0) {
+      const row = rRa.data[0];
+      if (row.RA) ra = row.RA;
+      else if (row.status === "DOI does not exist" || row.status === "Invalid DOI") raNotFound = true;
+      else netErr.push(`doiRA: ${row.status}`);
+    } else {
+      netErr.push(`doiRA: ${rRa.error || rRa.status}`);
+    }
+
+    const doiUrl = `https://doi.org/${enc}`;
+    const hUrl = `https://doi.org/api/handles/${enc}`;
+    queried.push(hUrl);
+    const rH = await fetchJson(hUrl);
+    let handleOk = false;
+    let handleNotFound = false;
+    if (rH.status === 200 && rH.data && rH.data.responseCode === 1) {
+      handleOk = true;
+    } else if (rH.status === 404 || (rH.data && rH.data.responseCode === 100)) {
+      handleNotFound = true;
+    } else {
+      netErr.push(`handle: ${rH.error || rH.status}`);
+    }
+
+    const registered = Boolean(ra) || handleOk;
+    if (!registered) {
+      if (raNotFound && handleNotFound && netErr.length === 0) {
+        const reasons = ["doi.org/doiRA と Handle API の双方で登録が見つかりませんでした。"];
+        if (looksTruncated(doi)) {
+          reasons.push("DOI が途中で切れている疑いがあります（自動補完はせず原文で完全な DOI を確認してください）。");
+        }
+        return {
+          ...item, ra: null, verdict: "登録が見つからない", meta: null,
+          landingUrl: doiUrl, reasons, queried, checkedAt, humanChecked: false
+        };
+      }
+      return {
+        ...item, ra: null, verdict: "確認できなかった", meta: null,
+        landingUrl: doiUrl,
+        reasons: ["照会先の通信エラーまたは制限により判定できませんでした：" + netErr.join("; ")],
+        queried, checkedAt, humanChecked: false
+      };
+    }
+
+    let meta = null;
+    if (ra === "Crossref") {
+      queried.push(`https://api.crossref.org/works/${enc}`);
+      meta = (await fetchCrossref(doi)) || (await fetchOpenAlex(doi));
+    } else if (ra === "JaLC") {
+      queried.push(`https://cir.nii.ac.jp/opensearch/all?q=${encodeURIComponent(doi)}&format=json`);
+      meta = (await fetchCinii(doi)) || (await fetchCrossref(doi)) || (await fetchOpenAlex(doi));
+    } else if (ra === "DataCite") {
+      queried.push(`https://api.datacite.org/dois/${enc}`);
+      queried.push(`https://api.openalex.org/works/https://doi.org/${enc}`);
+      meta = (await fetchDataCite(doi)) || (await fetchOpenAlex(doi));
+    } else {
+      queried.push(`https://api.openalex.org/works/https://doi.org/${enc}`);
+      meta = (await fetchOpenAlex(doi)) || (await fetchCrossref(doi)) || (await fetchCinii(doi));
+    }
+
+    const finalUrl = doiUrl;
+    if (!meta || !meta.title) {
+      return {
+        ...item, ra: ra || "確認済み", verdict: "確認できなかった", meta,
+        landingUrl: finalUrl,
+        reasons: [`DOI の登録自体は実在（登録機関: ${ra || "Handle確認済み"}）ですが、書誌詳細を取得できなかったため原文リンクで直接確認してください。`],
+        queried, checkedAt, humanChecked: false
+      };
+    }
+
+    const mismatches = [];
+    const warnings = [];
+    if (item.hintYear && meta.year) {
+      const diff = Math.abs(item.hintYear - meta.year);
+      if (diff >= 2) {
+        mismatches.push(`年号が不一致（原稿: ${item.hintYear}年 / 登録書誌: ${meta.year}年）`);
+      } else if (diff === 1) {
+        warnings.push(`年号が1年差（原稿: ${item.hintYear}年 / 登録書誌: ${meta.year}年 — プレプリント版と刊行版の差か要確認）`);
+      }
+    }
+    const normalizedTitle = normalizeForSim(item.hintTitle);
+    const normalizedMetaTitle = normalizeForSim(meta.title);
+    const titleMatches = Boolean(normalizedTitle) &&
+      (normalizedTitle === normalizedMetaTitle ||
+        (normalizedTitle.length >= 8 && normalizedMetaTitle.endsWith(normalizedTitle) &&
+          /^(巻頭言|特集|論文|総説)$/.test(normalizedMetaTitle.slice(0, -normalizedTitle.length))));
+    if (normalizedTitle && !titleMatches) {
+      const japanese = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
+      if (japanese.test(normalizedTitle) !== japanese.test(normalizedMetaTitle)) {
+        warnings.push("原稿と登録書誌で表題の言語が異なる可能性があります。原文の表題を確認してください。");
+      } else if (bigramDice(normalizedTitle, normalizedMetaTitle) < 0.35) {
+        mismatches.push("表題に大きな差があります。別の文献または表記の違いか、原文で確認してください。");
+      }
+    }
+
+    if (mismatches.length > 0) {
+      return {
+        ...item, ra: ra || meta.source, verdict: "書誌の不一致（要確認）", meta,
+        landingUrl: finalUrl, reasons: [...mismatches, ...warnings], queried, checkedAt, humanChecked: false
+      };
+    }
+
+    if (!titleMatches || warnings.length) {
+      return {
+        ...item, ra: ra || meta.source, verdict: "確認できなかった", meta,
+        landingUrl: finalUrl, reasons: [...warnings, "DOI の登録は確認できました。表題・年を原文と照らしてください。"],
+        queried, checkedAt, humanChecked: false
+      };
+    }
+
+    return {
+      ...item, ra: ra || meta.source, verdict: "書誌一致", meta,
+      landingUrl: finalUrl,
+      reasons: [...warnings, "登録実在と書誌確認のみ。論文本文が原稿の主張を支えるかは原文を開いて人が確認してください。"],
+      queried, checkedAt, humanChecked: false
+    };
+  }
+
+  function buildMarkdown(results) {
+    const lines = [
+      "# 出典 DOI・arXiv 照合チェック表（ja-doi-check）",
+      "",
+      "> 「書誌一致」は表題が合ったことを示します。年は両方に記載がある時に照合します。出典が本文の主張を支えるかは、原文を開いて確認してください。",
+      "",
+      "| 行 | 抽出識別子 | 判定 | 登録機関 | 取得タイトル | 年 | 理由・注意点 | 原文リンク | 人手確認 |",
+      "|---:|---|---|---|---|---:|---|---|---|"
+    ];
+    for (const r of results) {
+      const title = ((r.meta && r.meta.title) || "（取得なし）").replace(/\|/g, "｜");
+      const year = (r.meta && r.meta.year) || "-";
+      const reason = r.reasons.join(" / ").replace(/\|/g, "｜");
+      const link = r.landingUrl ? `[開く](${r.landingUrl})` : "-";
+      const chk = r.humanChecked ? "[x] 確認済" : "[ ] 未確認";
+      lines.push(`| ${r.lineNo} | \`${r.doi}\` | ${r.verdict} | ${r.ra || "-"} | ${title} | ${year} | ${reason} | ${link} | ${chk} |`);
+    }
+    return lines.join("\n") + "\n";
+  }
+
+  function buildCsv(results) {
+    const esc = v => {
+      const value = String(v == null ? "" : v);
+      const plainText = /^[\s]*[=+\-@]/.test(value) || /^[\t\r\n]/.test(value) ? "'" + value : value;
+      return '"' + plainText.replace(/"/g, '""') + '"';
+    };
+    const header = ["行番号", "原稿該当行", "抽出識別子", "判定", "登録機関", "照会先", "取得タイトル", "著者", "発行年", "理由・注意点", "原文URL", "照合日時", "人手確認"];
+    const rows = [header.map(esc).join(",")];
+    for (const r of results) {
+      rows.push([
+        r.lineNo,
+        r.context,
+        r.doi,
+        r.verdict,
+        r.ra || "",
+        (r.meta && r.meta.source) || "doi.org",
+        (r.meta && r.meta.title) || "",
+        (r.meta && r.meta.authors || []).join("; "),
+        (r.meta && r.meta.year) || "",
+        r.reasons.join(" / "),
+        r.landingUrl || "",
+        r.checkedAt || "",
+        r.humanChecked ? "確認済" : "未確認"
+      ].map(esc).join(","));
+    }
+    return "\uFEFF" + rows.join("\r\n");
+  }
+
+  // Export core functions for automated testing
+  const api = { toHalfwidthAscii, cleanDoiTail, looksTruncated, extractCitations, bigramDice, verifyOne, buildMarkdown, buildCsv };
+  if (typeof globalThis !== "undefined") globalThis.JaDoiCheck = api;
+
+  if (typeof document === "undefined") return;
+
+  // Browser UI wiring
+  const $ = id => document.getElementById(id);
+  let extractedItems = [];
+  let lastResults = [];
+
+  function verdictClass(v) {
+    if (v === "書誌一致") return "ok";
+    if (v.startsWith("書誌の不一致")) return "warn";
+    if (v === "登録が見つからない") return "err";
+    return "unk";
+  }
+
+  function escHtml(s) {
+    return String(s == null ? "" : s)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function renderPreview() {
+    const panel = $("previewPanel");
+    const list = $("previewList");
+    list.innerHTML = "";
+    const nonEmptyLines = String($("inputText").value || "").split(/\r?\n/).filter(l => l.trim()).length;
+    const matchedLines = new Set(extractedItems.map(it => it.lineNo)).size;
+    const skippedLines = Math.max(0, nonEmptyLines - matchedLines);
+    if (extractedItems.length === 0) {
+      panel.classList.add("hidden");
+      $("extractStatus").textContent = nonEmptyLines > 0
+        ? "DOI または arXiv ID は見つかりませんでした（書誌だけの行・一般URLは対象外です）。"
+        : "DOI または arXiv ID は見つかりませんでした。";
+      return;
+    }
+    const skipNote = skippedLines > 0 ? `／DOI・arXiv ID の無い ${skippedLines} 行は対象外` : "";
+    $("extractStatus").textContent = `${extractedItems.length} 件の識別子を端末内で抽出しました（まだ外部へ送信していません${skipNote}）。`;
+    for (const it of extractedItems) {
+      const li = document.createElement("li");
+      const notes = it.extractNotes.length ? `（${it.extractNotes.join("・")}）` : "";
+      const hints = [
+        it.hintYear ? `年:${it.hintYear}` : "",
+        it.hintTitle ? `題:「${it.hintTitle.slice(0, 28)}${it.hintTitle.length > 28 ? "…" : ""}」` : ""
+      ].filter(Boolean).join(" / ");
+      li.innerHTML = `L${it.lineNo}: <code>${escHtml(it.doi)}</code> ${escHtml(notes)} ${hints ? `<span class="muted">[照合ヒント: ${escHtml(hints)}]</span>` : ""}`;
+      list.appendChild(li);
+    }
+    panel.classList.remove("hidden");
+    $("verifyProgress").textContent = "";
+  }
+
+  function renderResults() {
+    const sec = $("resultSection");
+    const bar = $("summaryBar");
+    const cont = $("resultsContainer");
+    sec.classList.remove("hidden");
+
+    const counts = { ok: 0, warn: 0, err: 0, unk: 0, human: 0 };
+    for (const r of lastResults) {
+      counts[verdictClass(r.verdict)]++;
+      if (r.humanChecked) counts.human++;
+    }
+    bar.innerHTML = [
+      `<span class="pill ok">書誌一致: ${counts.ok}</span>`,
+      `<span class="pill warn">書誌の不一致: ${counts.warn}</span>`,
+      `<span class="pill err">登録が見つからない: ${counts.err}</span>`,
+      `<span class="pill unk">確認できなかった: ${counts.unk}</span>`,
+      `<span class="muted">人手での原文確認済み: ${counts.human} / ${lastResults.length} 件</span>`
+    ].join("");
+
+    cont.innerHTML = "";
+    lastResults.forEach((r, idx) => {
+      const cls = verdictClass(r.verdict);
+      const meta = r.meta || {};
+      const div = document.createElement("div");
+      div.className = "result-item";
+      const doiUrl = `https://doi.org/${encodeDoiPath(r.doi)}`;
+      const openLinks = r.landingUrl && r.landingUrl !== doiUrl
+        ? `<a href="${escHtml(r.landingUrl)}" target="_blank" rel="noopener noreferrer">発行元ページを開く</a> ／ <a href="${escHtml(doiUrl)}" target="_blank" rel="noopener noreferrer">doi.org で開く</a>`
+        : `<a href="${escHtml(doiUrl)}" target="_blank" rel="noopener noreferrer">doi.org で開く</a>`;
+
+      div.innerHTML = `
+        <div class="result-head">
+          <div>
+            <span class="muted">L${r.lineNo}</span>
+            <span class="id-code">${escHtml(r.doi)}</span>
+            ${r.extractNotes.length ? `<span class="muted">（${escHtml(r.extractNotes.join("・"))}）</span>` : ""}
+          </div>
+          <span class="pill ${cls}">${escHtml(r.verdict)}</span>
+        </div>
+        <div class="context-quote">${escHtml(r.context)}</div>
+        <table class="meta-table">
+          <tr><th>登録機関 / 照会</th><td>${escHtml(r.ra || "未登録または未確認")} / ${escHtml(meta.source || "doi.org")}（照合日時: ${escHtml(r.checkedAt)}）</td></tr>
+          <tr><th>取得タイトル</th><td>${escHtml(meta.title || "（書誌取得なし）")}</td></tr>
+          <tr><th>著者・発行年</th><td>${escHtml((meta.authors && meta.authors.length ? meta.authors.join(", ") : "—"))} ／ ${escHtml(meta.year || "—")}</td></tr>
+          <tr><th>判定の根拠</th><td>${r.reasons.map(escHtml).join("<br>")}</td></tr>
+          <tr><th>原文リンク</th><td>${openLinks}</td></tr>
+        </table>
+        ${r.verdict === "書誌一致" ? `<div class="caution-note">表題が一致しました。原稿の主張を出典が支えるかは、原文を開いて確認してください。</div>` : ""}
+        <label class="human-check">
+          <input type="checkbox" data-idx="${idx}" ${r.humanChecked ? "checked" : ""}>
+          <span>原文を開いて、原稿の主張・数値との整合を人が確認済み</span>
+        </label>
+      `;
+      cont.appendChild(div);
+    });
+
+    cont.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+      cb.addEventListener("change", e => {
+        const i = Number(e.target.dataset.idx);
+        lastResults[i].humanChecked = e.target.checked;
+        renderResults();
+      });
+    });
+  }
+
+  $("sampleMix").addEventListener("click", () => { $("inputText").value = SAMPLES.mix; extractedItems = extractCitations($("inputText").value); renderPreview(); });
+  $("sampleOrd").addEventListener("click", () => { $("inputText").value = SAMPLES.ord; extractedItems = extractCitations($("inputText").value); renderPreview(); });
+  $("sampleJalc").addEventListener("click", () => { $("inputText").value = SAMPLES.jalc; extractedItems = extractCitations($("inputText").value); renderPreview(); });
+  $("clearBtn").addEventListener("click", () => {
+    $("inputText").value = "";
+    extractedItems = [];
+    lastResults = [];
+    $("previewPanel").classList.add("hidden");
+    $("resultSection").classList.add("hidden");
+    $("extractStatus").textContent = "まだ抽出していません。";
+  });
+
+  $("extractBtn").addEventListener("click", () => {
+    extractedItems = extractCitations($("inputText").value);
+    renderPreview();
+  });
+
+  $("inputText").addEventListener("input", () => {
+    extractedItems = [];
+    $("previewPanel").classList.add("hidden");
+    $("extractStatus").textContent = "原稿を変更しました。識別子を抽出し直してください。";
+  });
+
+  $("verifyBtn").addEventListener("click", async () => {
+    if (!extractedItems.length) return;
+    const controls = ["verifyBtn", "extractBtn", "inputText", "sampleMix", "sampleOrd", "sampleJalc", "clearBtn"].map($);
+    controls.forEach(control => { control.disabled = true; });
+    try {
+      lastResults = [];
+      for (let i = 0; i < extractedItems.length; i++) {
+        $("verifyProgress").textContent = `照会中 (${i + 1} / ${extractedItems.length})：${extractedItems[i].doi}`;
+        const res = await verifyOne(extractedItems[i]);
+        lastResults.push(res);
+        renderResults();
+        if (i + 1 < extractedItems.length) {
+          await new Promise(resolve => setTimeout(resolve, 180));
+        }
+      }
+      $("verifyProgress").textContent = `完了（${lastResults.length} 件）`;
+    } finally {
+      controls.forEach(control => { control.disabled = false; });
+    }
+  });
+
+  $("copyMdBtn").addEventListener("click", async () => {
+    if (!lastResults.length) return;
+    const md = buildMarkdown(lastResults);
+    try {
+      await navigator.clipboard.writeText(md);
+      $("exportMsg").textContent = "Markdown 修正表をクリップボードへコピーしました。";
+    } catch {
+      const blob = new Blob([md], { type: "text/markdown;charset=utf-8" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "doi_check_report.md";
+      a.click();
+      $("exportMsg").textContent = "Markdown 修正表をダウンロードしました。";
+    }
+  });
+
+  $("downloadCsvBtn").addEventListener("click", () => {
+    if (!lastResults.length) return;
+    const csv = buildCsv(lastResults);
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "doi_check_report.csv";
+    a.click();
+    $("exportMsg").textContent = "CSV をダウンロードしました。";
+  });
+})();
+</script>
+</body>
+</html>
