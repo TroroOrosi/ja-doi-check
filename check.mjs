@@ -81,7 +81,29 @@ if (!live) {
   assert.ok(csv.startsWith("\uFEFF"));
   assert.ok(csv.includes("\"'=数式と区別する\""));
   assert.ok(csv.includes("\"確認済\""));
-  console.log("PASS 抽出時の通信なし・原稿の文章を照会しない・MarkdownとCSVに人手確認を反映");
+  // 1クリック4区分デモ・差し戻し文面・4系統応答入りGitHub Issue下書きの検証
+  const demo = api.buildDemoResults();
+  assert.deepEqual(
+    Array.from(demo, r => r.verdict),
+    [good, mismatch, missing, unknown]
+  );
+  const returnMsg = api.buildReturnMessage(demo);
+  assert.ok(!returnMsg.includes("10.11517/jjsai.38.1_1"), "書誌一致行は差し戻し文面に含めない");
+  assert.ok(returnMsg.includes("10.1038/s41586-020-2649-2") && returnMsg.includes("2行目"));
+  assert.ok(returnMsg.includes("10.1038/s41557") && returnMsg.includes("3行目"));
+  assert.ok(returnMsg.includes("10.11501/3107269") && returnMsg.includes("4行目"));
+  assert.ok(returnMsg.includes("https://doi.org/10.1038/s41557"));
+  assert.ok(returnMsg.includes("ご確認のお願い"));
+  const issueUrl = api.buildIssueUrl(result);
+  assert.ok(issueUrl.startsWith("https://github.com/TroroOrosi/ja-doi-check/issues/new?"));
+  const decodedIssue = decodeURIComponent(issueUrl);
+  assert.ok(decodedIssue.includes(numpy));
+  assert.ok(decodedIssue.includes("doi.org (doiRA / Handle):"));
+  assert.ok(decodedIssue.includes("Crossref API:"));
+  assert.ok(decodedIssue.includes("JaLC / CiNii Research:"));
+  assert.ok(decodedIssue.includes("DataCite / OpenAlex:"));
+  assert.ok(!decodedIssue.includes("未公開原稿専用の文言"), "未公開原稿の本文はIssue下書きに絶対に含めない");
+  console.log("PASS 抽出時の通信なし・原稿非送信・4区分デモ・要確認行のみ差し戻し文面・4系統応答入りIssue下書き（本文非混入）");
 }
 console.log("判定 " + (cases.length - failures) + "/" + cases.length);
 if (failures) process.exitCode = 1;
