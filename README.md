@@ -45,3 +45,8 @@ node check.mjs --live
 ## ライセンス
 
 MIT License（[`LICENSE`](./LICENSE)）
+
+## 関連ツール・窓口
+
+- 原稿の文と論文要旨の原文を横に並べる：[yoko](https://troroorosi.github.io/yoko/)
+- FORMEIA 公開ツール一覧・感想窓口：https://troroorosi.github.io/ （[Zenn実測記事](https://zenn.dev/formeia/articles/816dc7aa94b265)）
