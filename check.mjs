@@ -104,6 +104,57 @@ if (!live) {
   assert.ok(decodedIssue.includes("DataCite / OpenAlex:"));
   assert.ok(!decodedIssue.includes("未公開原稿専用の文言"), "未公開原稿の本文はIssue下書きに絶対に含めない");
   console.log("PASS 抽出時の通信なし・原稿非送信・4区分デモ・要確認行のみ差し戻し文面・4系統応答入りIssue下書き（本文非混入）");
+
+  // 文中に書いた DOI：照会先へ送る文字列そのものを見る（かっこ・助詞・句点・全角・DOI内のかっこ）
+  const lancet = "10.1016/S0140-6736(20)30183-5";
+  const inText = [
+    ["詳しくは (doi:10.1038/s41586-020-2649-2)を参照します。", numpy],
+    ["詳しくは doi:10.1038/s41586-020-2649-2を参照します。", numpy],
+    ["doi:10.1038/s41586-020-2649-2が示すように、", numpy],
+    ["（doi:10.1038/s41586-020-2649-2）を参照。", numpy],
+    ["（ｄｏｉ：１０．１０３８／ｓ４１５８６－０２０－２６４９－２）を参照します。", numpy],
+    ["https://doi.org/10.11517/jjsai.38.1_1は巻頭言である。", jalc],
+    ["Harris ら 10.1038/s41586-020-2649-2（2020）による。", numpy],
+    ["（doi:10.1016/S0140-6736(20)30183-5）を参照。", lancet],
+    ["doi:10.1016/S0140-6736(20)30183-5では、", lancet],
+    ["https://doi.org/10.1038/s41586-020-2649-2?utm_source=x を見た。", numpy],
+    ["arXiv:1706.03762を参照します。", "10.48550/arXiv.1706.03762"],
+    ["<doi:10.1038/s41586-020-2649-2>を参照。", numpy],
+    ["古い形式 doi:10.1002/1529-0131(200002)43:2<259::AID-ANR4>3.0.CO;2-W。", "10.1002/1529-0131(200002)43:2<259::AID-ANR4>3.0.CO;2-W"],
+    // 別の会社の AI が崩しに挙げた形
+    ["(doi:10.1038/s41586-020-2649-2)Appendix A を参照。", numpy],
+    ["doi:10.1038/s41586-020-2649-2(2020)を参照。", numpy],
+    ["doi:10.1016/S0140-6736（20）30183-5。", lancet],
+    ["詳細はdoi:10.1038/s41586-020-2649-2．Fig.1を参照．", numpy],
+    ["[doi:10.1038/s41586-020-2649-2](https://example.com/private/draft)", numpy],
+    ["doi:10.1038/s41586-020-2649-2＜PDF＞", numpy],
+    ["doi:10.1038/s41586-020-2649-2(要確認)", numpy],
+    ["<p>doi:10.1038/s41586-020-2649-2</p>", numpy],
+    ["https://onlinelibrary.wiley.com/doi/10.1002/anie.202000001/full を見た", "10.1002/anie.202000001"]
+  ];
+  assert.deepEqual(
+    Array.from(api.extractCitations("doi:10.1038/s41586-020-2649-2；10.1126/science.abc1234"), it => it.doi),
+    [numpy, "10.1126/science.abc1234"], "；でつないだ2つを2件にする");
+  assert.equal(api.extractCitations("仕様はv10.2026/clientA-draftを参照。").length, 0, "語の途中の 10. は拾わない");
+  for (const [draftLine, expected] of inText) {
+    const found = api.extractCitations(draftLine);
+    assert.ok(found.length >= 1, draftLine);
+    assert.equal(found[0].doi, expected, draftLine);
+    calls.length = 0;
+    await api.verifyOne(found[0]);
+    assert.ok(calls.length > 0);
+    for (const url of calls) {
+      const sent = decodeURIComponent(url);
+      assert.ok(!/[^\x21-\x7E]/.test(sent), "非ASCIIを送信: " + sent);
+      assert.ok(sent.includes(expected), "違う番号を送信: " + sent);
+    }
+  }
+  calls.length = 0;
+  const notId = await api.verifyOne({ lineNo: 1, kind: "doi", doi: "10.1038/s41586-020-2649-2を参照します", context: "" });
+  assert.equal(calls.length, 0, "DOI の形でない文字列は送らない");
+  assert.equal(notId.verdict, unknown);
+  console.log("PASS 文中のDOI " + (inText.length + 2) + "形で、照会先へ送る文字列は識別子だけ（和文・かっこ・問い合わせ部を含まない）／DOIの形でない文字列は送信0件");
 }
 console.log("判定 " + (cases.length - failures) + "/" + cases.length);
 if (failures) process.exitCode = 1;
+

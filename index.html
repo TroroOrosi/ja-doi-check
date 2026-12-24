@@ -504,7 +504,12 @@
 (() => {
   "use strict";
 
-  const DOI_RE = /(?:https?:\/\/(?:dx\.)?doi\.org\/|doi\s*:\s*)?(10\.\d{4,9}\/[^\s"'<>（）「」『』【】［］〔〕。、，．；：！？]+)/gi;
+  // DOI の後ろは半角の英数字と記号だけを拾う。和文（を・は・が…）や全角かっこで必ず止まり、原稿の文が照会先へ入らない。
+  // JaLC の DOI は半角英数字と - . _ ; ( ) / のみ。Crossref の推奨表現 /^10.\d{4,9}\/[-._;()\/:A-Z0-9]+$/i に、
+  // [ ] + %（URL 表記）と < >（Wiley などの古い SICI 形式 10.1002/1529-0131(200002)43:2<259::AID-ANR4>3.0.CO;2-W）を足した。
+  const DOI_RE = /(?:https?:\/\/(?:dx\.)?doi\.org\/|doi\s*[:：]?\s*|(?<![0-9A-Za-z.\-_]))(10\.\d{4,9}\/[A-Za-z0-9\-._;()\/:\[\]+%<>]+)/gi;
+  // 照会先へ送ってよい形。これに合わない文字列は送らない（最後の守り）。
+  const SENDABLE_DOI_RE = /^10\.\d{4,9}\/[A-Za-z0-9\-._;()\/:\[\]+<>]{1,300}$/;
   const ARXIV_RE = /(?:arxiv\s*:\s*|https?:\/\/arxiv\.org\/(?:abs|pdf)\/)(\d{4}\.\d{4,5}(?:v\d+)?|[a-z-]+(?:\.[A-Z]{2})?\/\d{7}(?:v\d+)?)/gi;
   const YEAR_RE = /(?<!\d)((?:19|20)\d{2})(?!\d)/g;
   const QUOTED_TITLE_RE = /[「『"]([^「」『』"\n]{6,180})[」』"]/g;
@@ -637,11 +642,23 @@
     ];
   }
 
-  function toHalfwidthAscii(text) {
+  // keepBrackets（文字数は変えない。位置がそのまま対応する）：
+  // - 全角のかっこ（）［］｛｝は区切りとして残す（「…2649-2（2020）」「（doi:…）を参照」）。
+  //   ただし英数字に挟まれた短い組（IME が変えた 10.1016/S0140-6736（20）30183-5）は DOI の一部として半角に戻す。
+  // - 半角の文字の直後の全角の ．，； は文の句読点として残す（「…2649-2．Fig.1」）。全角の DOI「１０．１０３８」の ． は半角にする。
+  const FULLWIDTH_BRACKETS = new Set([0xFF08, 0xFF09, 0xFF3B, 0xFF3D, 0xFF5B, 0xFF5D]);
+  const FULLWIDTH_STOPS = new Set([0xFF0E, 0xFF0C, 0xFF1B]);
+  const INNER_BRACKETS_RE = /(?<=[0-9A-Za-z\-])([（［])([0-9A-Za-z:;.\-_]{1,20})([）］])(?=[0-9A-Za-z])/g;
+  function toHalfwidthAscii(text, keepBrackets = false) {
     let out = "";
     for (let i = 0; i < text.length; i++) {
       const code = text.charCodeAt(i);
-      if (code >= 0xFF01 && code <= 0xFF5E) {
+      const prevCode = i > 0 ? text.charCodeAt(i - 1) : 0;
+      if (keepBrackets && FULLWIDTH_BRACKETS.has(code)) {
+        out += text[i];
+      } else if (keepBrackets && FULLWIDTH_STOPS.has(code) && prevCode >= 0x21 && prevCode <= 0x7E) {
+        out += text[i];
+      } else if (code >= 0xFF01 && code <= 0xFF5E) {
         out += String.fromCharCode(code - 0xFEE0);
       } else if (code === 0x3000) {
         out += " ";
@@ -649,25 +666,56 @@
         out += text[i];
       }
     }
+    if (keepBrackets) {
+      out = out.replace(INNER_BRACKETS_RE, (_, op, inner, cl) =>
+        (op === "（" ? "(" : "[") + inner + (cl === "）" ? ")" : "]"));
+    }
     return out;
   }
 
+  // DOI の終わりを決める。左から読み、対の無い閉じかっこ（「…)Appendix」「…](https://…)」）、
+  // 数字で始まらない <（HTML のタグ、＜PDF＞）、次の DOI の前の ; で切る。SICI の <259::AID-ANR4> は残る。
+  // 続いて末尾の句読点・閉じていない開きかっこ・「(2020)」の年・出版社 URL の /full などを除く。
   function cleanDoiTail(doi) {
     const orig = doi;
     const notes = [];
-    while (doi.length && ".,;:!?".includes(doi[doi.length - 1])) {
-      doi = doi.slice(0, -1);
+    if (/%[0-9A-Fa-f]{2}/.test(doi)) {
+      try {
+        const decoded = decodeURIComponent(doi);
+        if (decoded !== doi) { doi = decoded; notes.push("URL の % 表記を戻した"); }
+      } catch (_) { /* 壊れた % 表記はそのまま */ }
     }
-    for (const [op, cl] of [["(", ")"], ["[", "]"], ["{", "}"]]) {
-      while (doi.endsWith(cl)) {
-        const opens = doi.split(op).length - 1;
-        const closes = doi.split(cl).length - 1;
-        if (closes > opens) doi = doi.slice(0, -1);
-        else break;
+    const before = doi;
+    const openerOf = { ")": "(", "]": "[", ">": "<" };
+    const stack = [];
+    for (let i = 0; i < doi.length; i++) {
+      const c = doi[i];
+      if (c === "(" || c === "[") {
+        stack.push(c);
+      } else if (c === "<") {
+        if (!/[0-9]/.test(doi[i + 1] || "")) { doi = doi.slice(0, i); break; }
+        stack.push(c);
+      } else if (openerOf[c]) {
+        if (stack[stack.length - 1] === openerOf[c]) stack.pop();
+        else { doi = doi.slice(0, i); break; }
+      } else if (c === ";" && /^;\s*10\.\d{4,9}\//.test(doi.slice(i))) {
+        doi = doi.slice(0, i); break;
       }
     }
-    if (doi !== orig) notes.push("末尾の記号を除去");
-    return { doi, notes };
+    let prev;
+    do {
+      prev = doi;
+      doi = doi.replace(/[.,;:!?+]+$/, "");
+      doi = doi.replace(/[(\[<]+$/, "");
+      doi = doi.replace(/\((?:19|20)\d{2}[a-z]?\)$/, "");
+      doi = doi.replace(/\/(?:full|abstract|pdf|epdf|html|fulltext)$/i, "");
+      if (doi.endsWith("/") && doi.indexOf("/") < doi.length - 1) doi = doi.slice(0, -1);
+      for (const [op, cl] of [["(", ")"], ["[", "]"], ["<", ">"]]) {
+        while (doi.endsWith(cl) && doi.split(cl).length > doi.split(op).length) doi = doi.slice(0, -1);
+      }
+    } while (doi !== prev);
+    if (doi !== before) notes.push("末尾の記号を除去");
+    return { doi, notes, changed: doi !== orig };
   }
 
   function looksTruncated(doi) {
@@ -686,7 +734,7 @@
     lines.forEach((rawLine, index) => {
       const lineNo = index + 1;
       if (!rawLine.trim()) return;
-      const normLine = toHalfwidthAscii(rawLine);
+      const normLine = toHalfwidthAscii(rawLine, true);
       const hadFullwidth = normLine !== rawLine;
       let masked = normLine;
       const seenOnLine = new Set();
@@ -697,10 +745,15 @@
       while ((m = DOI_RE.exec(normLine)) !== null) {
         const rawDoi = m[1];
         const { doi, notes } = cleanDoiTail(rawDoi);
+        // 切った残り（「;10.1126/…」など）をもう一度読む
+        const prefixLen = m[0].length - rawDoi.length;
+        if (doi.length < rawDoi.length && rawDoi.startsWith(doi)) {
+          DOI_RE.lastIndex = m.index + prefixLen + doi.length;
+        }
         const key = doi.toLowerCase();
         if (seenOnLine.has(key)) continue;
         seenOnLine.add(key);
-        masked = masked.replace(m[0], " ");
+        masked = masked.replace(m[0].slice(0, prefixLen + doi.length), " ");
         const extractNotes = [...notes];
         if (hadFullwidth && !rawLine.includes(rawDoi)) {
           extractNotes.push("全角英数・記号を半角化");
@@ -909,6 +962,17 @@
     const checkedAt = new Date().toLocaleString("ja-JP", { hour12: false });
     const queried = [];
     const netErr = [];
+
+    if (!SENDABLE_DOI_RE.test(doi)) {
+      const notSent = "未照会（識別子の形でないため送信していません）";
+      return {
+        ...item, ra: null, verdict: "確認できなかった", meta: null,
+        landingUrl: `https://doi.org/${enc}`,
+        reasons: ["抜き出した文字列が DOI の形ではありません。原稿の文が混ざるのを防ぐため照会していません。原文の DOI を確かめてください。"],
+        apiResponses: { doiOrg: notSent, crossref: notSent, jalcCinii: notSent, dataciteOpenAlex: notSent },
+        queried, checkedAt, humanChecked: false
+      };
+    }
 
     const raUrl = `https://doi.org/doiRA/${enc}`;
     queried.push(raUrl);
