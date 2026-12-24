@@ -64,6 +64,8 @@ let failures = 0;
 for (const [name, draft, expected] of cases) {
   const items = api.extractCitations(draft);
   assert.ok(items.length);
+  if (live) assert.ok(items[0].selected, "実測10例は個別選択不要");
+  else if (items[0].doi.includes("wrong-cinii") || items[0].doi.startsWith("10.99999/")) items[0].selected = true;
   const result = await api.verifyOne(items[0]);
   if (result.verdict !== expected) failures++;
   console.log((result.verdict === expected ? "PASS " : "FAIL ") + name + " | " + result.verdict);
@@ -169,6 +171,10 @@ if (!live) {
     const found = api.extractCitations(draftLine);
     assert.ok(found.length >= 1, draftLine);
     assert.equal(found[0].doi, expected, draftLine);
+    if (!found[0].selected) {
+      assert.ok(expected.startsWith("10.1002/"), draftLine);
+      found[0].selected = true; // SICI の複合記号を目視確認して選択
+    }
     calls.length = 0;
     await api.verifyOne(found[0]);
     assert.ok(calls.length > 0);
@@ -184,8 +190,68 @@ if (!live) {
   assert.equal(calls.length, 0, "DOI の形でない文字列は送らない");
   assert.equal(notId.verdict, unknown);
   assert.ok(!decodeURIComponent(api.buildIssueUrl(notId)).includes("を参照します"), "DOI形式外はIssue下書きにも入れない");
+  const ambiguous = [
+    numpy + ":MemoBlue", jalc + "[2]MemoBlue", numpy + "%23MemoBlue", jalc + ";2MemoBlue",
+    numpy + "(Fig.1)MemoBlue", "１０．１１５０１／３１０７２６９：ＭｅｍｏＢｌｕｅ",
+    "arXiv:MemoBlue/1234567", numpy + "/MemoBlue", jalc + "+MemoBlue", numpy + ".MemoBlue",
+    numpy + "-MemoBlue2", jalc + "_MemoBlue1", numpy + "MemoBlue", numpy + "%3AMemoBlue"
+  ];
+  for (const line of ambiguous) {
+    const [it] = api.extractCitations(line);
+    assert.equal(it.selected, false, line);
+    const result = await api.verifyOne(it);
+    assert.equal(result.verdict, unknown);
+    assert.equal(result.landingUrl, "");
+    assert.ok(!decodeURIComponent(api.buildIssueUrl(result)).includes("MemoBlue"));
+  }
+  assert.equal(api.extractCitations("https://intra.example/?ticket=10.2026/MemoBlue").length, 0);
+  await api.verifyOne({...items[0], selected:false});
+  assert.equal(calls.length, 0);
+  console.log("PASS 個別選択待ち " + ambiguous.length + "形・一般URLの管理番号・選択解除は照会0件");
+  const held = await api.verifyOne({...items[0], selected:false});
+  for (const make of [api.buildCsv, api.buildMarkdown, api.buildReturnMessage]) {
+    const output = make([held]);
+    assert.ok(output.includes("未照会") && !output.includes(numpy));
+  }
+  const publications = [
+    "10.18653/v1/2020.acl-main.423", "10.18653/v1/N19-1423", "10.1038/s41598-020-79835-z",
+    "10.1007/s10994-020-05918-z", "10.11517/pjsai.JSAI2023.0_1A1OS1a01",
+    "10.1587/transinf.2020EDP7001", "10.1093/nar/gkab1012", "10.1021/jacs.0c01234",
+    "10.6084/m9.figshare.1234567.v1", "arXiv:hep-th/9901001"
+  ];
+  for (const line of publications) assert.equal(api.extractCitations(line)[0].selected, true, line);
+  for (const [line, expected] of [
+    [numpy + "－2026年参照", numpy], ["10.11501/3107269－123頁", "10.11501/3107269"],
+    ["ｄｏｉ：１０．１１５０１／３１０７２６９．２０２０年", "10.11501/3107269"],
+    ["https://www.doi.org/" + numpy, numpy],
+    ["https://link.springer.com/article/10.1007/s10994-020-05918-z", "10.1007/s10994-020-05918-z"],
+    ["https://journals.aps.org/prl/abstract/10.1103/PhysRevLett.125.010401", "10.1103/PhysRevLett.125.010401"],
+    ["https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0241234", "10.1371/journal.pone.0241234"]
+  ]) assert.equal(api.extractCitations(line)[0].doi, expected, line);
+  for (const [line, expected] of [
+    ["服部（2023）「刺激ある AI コミュニティの復活」『人工知能学会誌』38(1) " + jalc, good],
+    ["Harris (2016) “Array programming with NumPy” " + numpy + "（2026年12月24日確認）", mismatch],
+    ["2015年に始まった配列計算の整備は総説にまとまっている（doi:" + numpy + "）。", unknown],
+    ["「コミュニティをもう一度盛り上げたい」と述べた（doi:" + jalc + "）。", unknown]
+  ]) assert.equal((await api.verifyOne(api.extractCitations(line)[0])).verdict, expected, line);
+  console.log("PASS 未照会の出力3種・学術番号10形・頁年と出版社URL7形・和文書誌4例");
   console.log("PASS 文中のDOI " + (inText.length + 5) + "形で、照会先へ送る文字列は識別子だけ（和文・かっこ・注記・問い合わせ部を含まない）／DOIの形でない文字列は送信0件");
 }
 console.log("判定 " + (cases.length - failures) + "/" + cases.length);
+if (live) {
+  const extra = [
+    ["博士論文", "田 東（1995）「制御工学におけるRiccati方程式の役割に関する研究」 ｄｏｉ：１０．１１５０１／３１０７２６９。", good],
+    ["論文と誌名", "服部 宏充（2023）「刺激ある AI コミュニティの復活」『人工知能学会誌』38(1) 10.11517/jjsai.38.1_1", good],
+    ["英語の引用符", "LeCun et al. (2015) “Deep learning” https://doi.org/10.1038/nature14539", good],
+    ["DataCite DOI", "「Attention Is All You Need」 10.48550/arXiv.1706.03762", good],
+    ["閲覧日と発行年", "Harris (2016) “Array programming with NumPy” " + numpy + "（2026年12月24日確認）", mismatch]
+  ];
+  for (const [name, draft, expected] of extra) {
+    const [item] = api.extractCitations(draft);
+    const {verdict} = await api.verifyOne(item);
+    if (verdict !== expected) failures++;
+    console.log((verdict === expected ? "PASS " : "FAIL ") + "追加 " + name + " | " + verdict);
+  }
+}
 if (failures) process.exitCode = 1;
 

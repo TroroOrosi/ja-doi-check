@@ -196,8 +196,14 @@
       padding-left: 18px;
     }
     .preview-list li {
-      margin-bottom: 4px;
+      margin-bottom: 6px;
+      overflow-wrap: anywhere;
     }
+    .preview-list label { display: block; padding: 6px; cursor: pointer; }
+    .preview-list input { width: 18px; height: 18px; vertical-align: middle; }
+    .preview-list label:has(input:not(:checked)) { background: #fff3d6; color: #783b00; }
+    .preview-list input:checked ~ .held { display: none; }
+    .tag { max-width: 100%; overflow-wrap: anywhere; }
     .endpoint-tags {
       display: flex;
       flex-wrap: wrap;
@@ -424,9 +430,9 @@
 
   <section class="card">
     <div class="privacy-inline" id="privacyInline">
-      <strong>本文は外へ送りません：</strong>端末内で DOI・arXiv ID だけ抽出し、送信先を確認してから照会します。
+      <strong>原稿は端末内で処理。</strong>番号に注記が混ざっていないか確認し、選んだ番号だけを照会します。
     </div>
-    <textarea id="inputText" aria-label="原稿または参考文献リスト" placeholder="原稿や参考文献リストを貼り付けてください。表題を「」で囲むと登録書誌と比べます。"></textarea>
+    <textarea id="inputText" spellcheck="false" autocomplete="off" autocorrect="off" aria-label="原稿または参考文献リスト" placeholder="原稿や参考文献リストを貼り付けてください。表題を「」で囲むと登録書誌と比べます。"></textarea>
     <div class="actions">
       <button type="button" class="primary" id="extractBtn">① 識別子をローカル抽出（外部送信なし）</button>
       <button type="button" id="demoInstantBtn">1クリックで出力例を試す（通信なし・4区分デモ）</button>
@@ -442,7 +448,7 @@
 
     <div id="previewPanel" class="preview-box hidden">
       <strong>外部へ送信する識別子と照会先の事前確認</strong>
-      <p class="muted" style="margin:4px 0 6px;">下の識別子だけをブラウザから各公開 API へ送信します（原稿の文章は送信しません）。</p>
+      <p style="margin:4px 0 6px;">チェックした番号だけを送ります。英字や記号が注記かもしれない候補は外してあります。番号が正しければチェックし、余分な文字があれば原稿で番号の後に空白を入れて①を押し直してください。</p>
       <div class="endpoint-tags">
         <span class="tag">https://doi.org/doiRA/{DOI}</span>
         <span class="tag">https://doi.org/api/handles/{DOI}</span>
@@ -452,8 +458,9 @@
         <span class="tag">https://api.datacite.org/dois/{DOI}</span>
       </div>
       <ol id="previewList" class="preview-list"></ol>
+      <strong id="selectionStatus" role="status"></strong>
       <div class="actions">
-        <button type="button" class="primary" id="verifyBtn">② 上の識別子を公式 API へ照会する</button>
+        <button type="button" class="primary" id="verifyBtn">② 選んだ番号を公式 API へ照会する</button>
         <span class="progress" id="verifyProgress" role="status"></span>
       </div>
     </div>
@@ -482,7 +489,7 @@
   <div class="notice-grid">
     <div class="notice">
       <strong>外部送信の範囲（2段階確認）</strong>
-      原稿本文は端末内のみで処理し外部へ送りません。照会ボタン（②）を押した時だけ、抽出した <strong>DOI・arXiv ID のみ</strong>を公開 API（<code>doi.org</code> / <code>Crossref</code> / <code>CiNii Research</code> / <code>DataCite</code> / <code>OpenAlex</code>）へ送信します。
+      ②を押すと、選んだ番号を公開 API に送ります。番号の続きに見える英数字は自動で区別できない場合があります。送信前に一覧を確認してください。CSV と差し戻し文面には原稿の該当行が入ります。
     </div>
     <div class="notice boundary">
       <strong>照合する範囲</strong>
@@ -498,7 +505,7 @@
         Crossref 単体で「見つからない」と判定すると、実在する日本の学術文献を誤って未登録扱いします。本ツールは必ず <code>doi.org/doiRA</code> と <code>doi.org/api/handles</code> で登録機関を確認し、JaLC の場合は CiNii Research OpenSearch API へ照会します。
       </p>
       <p class="muted" style="margin-top:8px;">
-        表題の翻訳や版違いは原文で確かめてください。出力は確認用の一覧として使えます。ソースコードと再現用テストは <a href="https://github.com/TroroOrosi/ja-doi-check" target="_blank" rel="noopener noreferrer">GitHub（TroroOrosi/ja-doi-check）</a> で公開しています。
+        表題の翻訳や版違いは原文で確かめてください。<a href="https://github.com/TroroOrosi/ja-doi-check/blob/main/BENCHMARK_RESULT.md" target="_blank" rel="noopener noreferrer">正解が分かっている10例の実測表</a>と再現用テストは <a href="https://github.com/TroroOrosi/ja-doi-check" target="_blank" rel="noopener noreferrer">GitHub（TroroOrosi/ja-doi-check）</a> で公開しています。
       </p>
     </details>
   </section>
@@ -511,12 +518,12 @@
   // DOI の後ろは半角の英数字と記号だけを拾う。和文（を・は・が…）や全角かっこで必ず止まり、原稿の文が照会先へ入らない。
   // JaLC の DOI は半角英数字と - . _ ; ( ) / のみ。Crossref の推奨表現 /^10.\d{4,9}\/[-._;()\/:A-Z0-9]+$/i に、
   // [ ] + %（URL 表記）と < >（Wiley などの古い SICI 形式 10.1002/1529-0131(200002)43:2<259::AID-ANR4>3.0.CO;2-W）を足した。
-  const DOI_RE = /(?:https?:\/\/(?:dx\.)?doi\.org\/|\/doi\/(?:(?:abs|full|pdf|epdf|book)\/)?|doi\s*[:：]?\s*|(?<![0-9A-Za-z.\-_\/]))(10\.\d{4,9}\/[A-Za-z0-9\-._;()\/:\[\]+%<>]+)/gi;
+  const DOI_RE = /(?:https?:\/\/(?:(?:dx|www)\.)?doi\.org\/|https?:\/\/(?:link\.springer\.com\/(?:article|chapter)\/|journals\.aps\.org\/[a-z]+\/abstract\/|journals\.plos\.org\/[a-z]+\/article\?id=)|\/doi\/(?:(?:abs|full|pdf|epdf|book)\/)?|doi\s*[:：]?\s*|(?<![0-9A-Za-z.\-_\/]))(10\.\d{4,9}\/[A-Za-z0-9\-._;()\/:\[\]+%<>]+)/gi;
   // 照会先へ送ってよい形。これに合わない文字列は送らない（最後の守り）。# は %23 由来の SICI チェック文字のみ許可（生 DOI_RE は # で止まる）。
   const SENDABLE_DOI_RE = /^10\.\d{4,9}\/[A-Za-z0-9\-._;()\/:\[\]+<>#]{1,300}$/;
   const ARXIV_RE = /(?:arxiv\s*[:：]\s*|https?:\/\/arxiv\.org\/(?:abs|pdf|html)\/)(\d{4}\.\d{4,5}(?:v\d+)?|[a-z-]+(?:\.[A-Z]{2})?\/\d{7}(?:v\d+)?)(?![0-9A-Za-z])/gi;
   const YEAR_RE = /(?<!\d)((?:19|20)\d{2})(?!\d)/g;
-  const QUOTED_TITLE_RE = /[「『"]([^「」『』"\n]{6,180})[」』"]/g;
+  const QUOTED_TITLE_RE = /「([^「」\n]{1,180})」|“([^“”\n]{1,180})”|"([^"\n]{1,180})"|『([^『』\n]{1,180})』/g;
 
   const SAMPLES = {
     demo4: [
@@ -778,6 +785,29 @@
     return false;
   }
 
+  // DOI の文法だけでは注記と区別できない。既定で選ぶのは境界が読み取りやすい形に限る。
+  // その他の正規 DOI も候補には残し、番号ごとの明示的な選択で照会できる。
+  function autoSelect(doi) {
+    const suffix = doi.slice(doi.indexOf("/") + 1);
+    if (/^10\.48550\/arxiv\.\d{4}\.\d{4,5}$/i.test(doi)) return true;
+    if (/^10\.1016\/S\d{4}-\d{4}\(\d{2}\)\d{5}-[\dX]$/i.test(doi)) return true;
+    if (/^10\.48550\/arxiv\.(?:hep-(?:th|ph|ex|lat)|astro-ph|cond-mat|gr-qc|quant-ph|math|cs|physics|nucl-(?:th|ex))(?:\.[a-z]{2})?\/\d{7}$/i.test(doi)) return true;
+    if (/^10\.(?:1038|1007|1186)\/[a-z]\d{4,6}-\d{3}-\d{4,6}-[a-z]$/i.test(doi)) return true;
+    if (/^10\.1038\/\d{6}[a-z]$/i.test(doi)) return true;
+    if (/^10\.18653\/v\d+\/(?:[a-z]\d{2}-\d{4}|\d{4}\.[a-z-]+\.\d+)$/i.test(doi)) return true;
+    if (/^10\.1093\/[a-z]+\/[a-z]{3,6}\d{3,4}$/i.test(doi)) return true;
+    if (/^10\.6084\/m9\.figshare\.\d+(?:\.v\d+)?$/i.test(doi)) return true;
+    if (/^10\.1021\/[a-z]+\.\d[a-z]\d{5}$/i.test(doi)) return true;
+    if (/^10\.1587\/[a-z]+\.\d{4}[a-z]{3}\d{4}$/i.test(doi)) return true;
+    if (/^10\.11517\/pjsai\.jsai\d{4}\.\d+_\d[a-z]\d[a-z]{2}\d[a-z]\d{2}$/i.test(doi)) return true;
+    return /^(?:[a-z]+[._-])*[a-z]*\d+(?:[._-]\d+)*$/i.test(suffix);
+  }
+
+  function canQuery(item) {
+    return SENDABLE_DOI_RE.test(item.doi) && !/\/\.{1,2}(?:\/|$)/.test(item.doi)
+      && (item.selected ?? autoSelect(item.doi));
+  }
+
   function extractCitations(text) {
     const items = [];
     const lines = String(text || "").split(/\r?\n/);
@@ -794,13 +824,20 @@
       let m;
       while ((m = DOI_RE.exec(normLine)) !== null) {
         const rawDoi = m[1];
-        const { doi, notes } = cleanDoiTail(rawDoi);
+        const after = normLine.slice(DOI_RE.lastIndex);
+        // 末尾に続くページ数・参照年を、全角から変換した数字ごと送らない。
+        const tail = /^(?:頁|ページ)/.test(after) ? rawDoi.replace(/[-._]\d{1,5}$/, "")
+          : /^年/.test(after) ? rawDoi.replace(/[-._](?:19|20)\d{2}$/, "") : rawDoi;
+        const { doi, notes } = cleanDoiTail(tail);
+        if (tail !== rawDoi) notes.push("末尾の頁・年を除去");
         // 切った残り（「;10.1126/…」など）をもう一度読む
         const prefixLen = m[0].length - rawDoi.length;
+        // 一般 URL のクエリや断片に埋まった管理番号を単独の DOI として扱わない。
+        if (!prefixLen && /[?&#][^\s「」<>()]*$/.test(normLine.slice(0, m.index))) continue;
         if (doi.length < rawDoi.length && rawDoi.startsWith(doi)) {
           DOI_RE.lastIndex = m.index + prefixLen + doi.length;
         }
-        if (!SENDABLE_DOI_RE.test(doi)) continue;
+        if (!SENDABLE_DOI_RE.test(doi) || /\/\.{1,2}(?:\/|$)/.test(doi)) continue;
         const key = doi.toLowerCase();
         if (seenOnLine.has(key)) continue;
         seenOnLine.add(key);
@@ -848,22 +885,30 @@
 
       if (lineItems.length > 0) {
         YEAR_RE.lastIndex = 0;
+        // 閲覧日は発行年に含めない。文中の「2015年に始まった」なども除く。
+        masked = masked.replace(/[（(](?:閲覧|参照|確認|アクセス|最終閲覧)?\s*(?:19|20)\d{2}[^()（）]{0,22}(?:閲覧|参照|確認|アクセス)[）)]/g, " ")
+          .replace(/(?:閲覧日|参照日|アクセス日|確認日)\s*[:：]?\s*\d{4}/g, " ")
+          .replace(/\d{4}年(?:に|から|まで|の|は|を|が)/g, " ");
         const years = [];
         let ym;
         while ((ym = YEAR_RE.exec(masked)) !== null) {
           years.push(parseInt(ym[1], 10));
         }
         QUOTED_TITLE_RE.lastIndex = 0;
-        const titles = [];
+        const papers = [], books = [];
         let tm;
         while ((tm = QUOTED_TITLE_RE.exec(rawLine)) !== null) {
-          const cand = tm[1].trim();
+          const cand = (tm[1] || tm[2] || tm[3] || tm[4]).trim();
           DOI_RE.lastIndex = 0;
-          if (!DOI_RE.test(toHalfwidthAscii(cand))) titles.push(cand);
+          if (DOI_RE.test(toHalfwidthAscii(cand))) continue;
+          if (/^\s*と(?:述べ|語|言|話|指摘|書|報告|説明|主張|発言)/.test(rawLine.slice(QUOTED_TITLE_RE.lastIndex))) continue;
+          (tm[4] ? books : papers).push(cand);
         }
+        const titles = papers.length ? papers : books;
         for (const it of lineItems) {
+          it.selected = autoSelect(it.doi);
           it.hintYear = lineItems.length === 1 && years.length === 1 ? years[0] : null;
-          it.hintTitle = lineItems.length === 1 && titles.length === 1 ? titles[0] : null;
+          it.hintTitle = lineItems.length === 1 && titles.length === 1 && titles[0].length >= 6 ? titles[0] : null;
           items.push(it);
         }
       }
@@ -1014,12 +1059,12 @@
     const queried = [];
     const netErr = [];
 
-    if (!SENDABLE_DOI_RE.test(doi)) {
-      const notSent = "未照会（識別子の形でないため送信していません）";
+    if (!canQuery(item)) {
+      const notSent = "未照会（送信対象外）";
       return {
-        ...item, ra: null, verdict: "確認できなかった", meta: null,
-        landingUrl: `https://doi.org/${enc}`,
-        reasons: ["抜き出した文字列が DOI の形ではありません。原稿の文が混ざるのを防ぐため照会していません。原文の DOI を確かめてください。"],
+        ...item, doi: "未照会", context: "（未選択のため省略）", notSent: true,
+        ra: null, verdict: "確認できなかった", meta: null, landingUrl: "",
+        reasons: ["未照会。番号を確認し、正しければ一覧で選んでください。外部には送っていません。"],
         apiResponses: { doiOrg: notSent, crossref: notSent, jalcCinii: notSent, dataciteOpenAlex: notSent },
         queried, checkedAt, humanChecked: false
       };
@@ -1178,7 +1223,7 @@
 
     const mismatches = [];
     const warnings = [];
-    if (item.hintYear && meta.year) {
+    if (item.hintTitle && item.hintYear && meta.year) {
       const diff = Math.abs(item.hintYear - meta.year);
       if (diff >= 2) {
         mismatches.push(`年号が不一致（原稿: ${item.hintYear}年 / 登録書誌: ${meta.year}年）`);
@@ -1186,6 +1231,7 @@
         warnings.push(`年号が1年差（原稿: ${item.hintYear}年 / 登録書誌: ${meta.year}年 — プレプリント版と刊行版の差か要確認）`);
       }
     }
+    if (!item.hintTitle) warnings.push("表題は未比較です。番号と同じ行に論文名を「」で囲んでください。");
     const normalizedTitle = normalizeForSim(item.hintTitle);
     const normalizedMetaTitle = normalizeForSim(meta.title);
     const titleMatches = Boolean(normalizedTitle) &&
@@ -1225,6 +1271,7 @@
   }
 
   function returnRequestFor(r) {
+    if (r.notSent) return "未照会です。原稿の該当行で番号を確認してください。";
     if (r.verdict.startsWith("書誌の不一致")) {
       return "原稿の表題または発行年が DOI の登録書誌と一致しません。別文献の取り違えや誤記がないか、根拠リンクから原文をご確認のうえ修正をお願いします。";
     }
@@ -1244,7 +1291,7 @@
     const needs = (results || []).filter(r => r.verdict !== "書誌一致");
     if (needs.length === 0) {
       return [
-        "原稿の出典（DOI・arXiv ID）を確認したところ、自動照合で要確認となった行はありませんでした（0件）。",
+        "今回照会した出典のうち、自動照合で要確認となった行はありませんでした（0件）。",
         "※ 識別子の実在と書誌一致のみの確認です。各出典が原稿の主張・数値を支えているかは、原文での人手確認が必要です。"
       ].join("\n");
     }
@@ -1254,6 +1301,10 @@
       ""
     ];
     needs.forEach((r, idx) => {
+      if (r.notSent) {
+        lines.push(`${idx + 1}. [L${r.lineNo}（${r.lineNo}行目）] ${returnRequestFor(r)}`, "");
+        return;
+      }
       const metaSummary = r.meta && r.meta.title
         ? `登録機関: ${r.ra || "-"} / 登録書誌: 「${r.meta.title}」${r.meta.year ? `（${r.meta.year}年）` : ""}`
         : `登録機関: ${r.ra || "未登録または未確認"}`;
@@ -1276,8 +1327,8 @@
       jalcCinii: "記録なし",
       dataciteOpenAlex: "記録なし"
     };
-    const safeDoi = SENDABLE_DOI_RE.test(r.doi) ? r.doi : "（DOI形式外・未送信）";
-    const safeUrl = SENDABLE_DOI_RE.test(r.doi) ? (r.landingUrl || `https://doi.org/${encodeDoiPath(r.doi)}`) : "—";
+    const safeDoi = canQuery(r) ? r.doi : "（未送信）";
+    const safeUrl = canQuery(r) ? r.landingUrl : "—";
     const title = `[誤判定・取りこぼし報告] ${safeDoi}（${r.verdict}）`;
     const body = [
       "## 誤判定・取りこぼし報告",
@@ -1338,7 +1389,7 @@
         r.doi,
         r.verdict,
         r.ra || "",
-        (r.meta && r.meta.source) || "doi.org",
+        r.notSent ? "未照会" : (r.meta && r.meta.source) || "doi.org",
         (r.meta && r.meta.title) || "",
         (r.meta && r.meta.authors || []).join("; "),
         (r.meta && r.meta.year) || "",
@@ -1380,7 +1431,24 @@
       .replace(/"/g, "&quot;");
   }
 
+  function resetResults() {
+    lastResults = [];
+    $("resultSection").classList.add("hidden");
+    $("resultsContainer").replaceChildren();
+    $("returnPreviewText").textContent = "";
+    $("exportMsg").textContent = "";
+    $("verifyProgress").textContent = "";
+    $("demoBanner").classList.add("hidden");
+  }
+
+  function updateSelection() {
+    const count = extractedItems.filter(canQuery).length;
+    $("selectionStatus").textContent = `送信対象 ${count} 件 ／ 送らない候補 ${extractedItems.length - count} 件`;
+    $("verifyBtn").disabled = count === 0;
+  }
+
   function renderPreview() {
+    resetResults();
     const panel = $("previewPanel");
     const list = $("previewList");
     list.innerHTML = "";
@@ -1399,15 +1467,18 @@
     for (const it of extractedItems) {
       const li = document.createElement("li");
       const notes = it.extractNotes.length ? `（${it.extractNotes.join("・")}）` : "";
-      const hints = [
-        it.hintYear ? `年:${it.hintYear}` : "",
-        it.hintTitle ? `題:「${it.hintTitle.slice(0, 28)}${it.hintTitle.length > 28 ? "…" : ""}」` : ""
-      ].filter(Boolean).join(" / ");
-      li.innerHTML = `L${it.lineNo}: <code>${escHtml(it.doi)}</code> ${escHtml(notes)} ${hints ? `<span class="muted">[照合ヒント: ${escHtml(hints)}]</span>` : ""}`;
+      li.innerHTML = `<label><input type="checkbox" ${it.selected ? "checked" : ""}>
+        <strong class="held">送らない</strong> ${it.lineNo}行目 <code>${escHtml(it.doi)}</code>
+        <span class="muted">${escHtml(notes)}</span></label>`;
+      li.querySelector("input").addEventListener("change", e => {
+        it.selected = e.target.checked;
+        resetResults();
+        updateSelection();
+      });
       list.appendChild(li);
     }
     panel.classList.remove("hidden");
-    $("verifyProgress").textContent = "";
+    updateSelection();
   }
 
   function renderResults() {
@@ -1430,6 +1501,10 @@
     ].join("");
 
     const needsCount = lastResults.filter(r => r.verdict !== "書誌一致").length;
+    const omitted = extractedItems.length - extractedItems.filter(canQuery).length;
+    if (omitted) {
+      bar.insertAdjacentHTML("beforeend", `<strong>未選択の ${omitted} 件は「確認できなかった」に含みます。</strong>`);
+    }
     $("copyReturnBtn").textContent = needsCount > 0
       ? `確認が必要な行だけ差し戻し文面をコピー（${needsCount}件）`
       : "確認が必要な行は 0 件（主張確認メモをコピー）";
@@ -1450,6 +1525,13 @@
       };
       const div = document.createElement("div");
       div.className = "result-item";
+      if (r.notSent) {
+        div.innerHTML = `<div class="result-head"><strong>L${r.lineNo}　未照会</strong>
+          <span class="pill ${cls}">${escHtml(r.verdict)}</span></div>
+          <p>${escHtml(r.reasons[0])}</p>`;
+        cont.appendChild(div);
+        return;
+      }
       const doiUrl = `https://doi.org/${encodeDoiPath(r.doi)}`;
       const openLinks = r.landingUrl && r.landingUrl !== doiUrl
         ? `<a href="${escHtml(r.landingUrl)}" target="_blank" rel="noopener noreferrer">発行元ページを開く</a> ／ <a href="${escHtml(doiUrl)}" target="_blank" rel="noopener noreferrer">doi.org で開く</a>`
@@ -1471,6 +1553,7 @@
         <div class="context-quote">${escHtml(r.context)}</div>
         <table class="meta-table">
           <tr><th>登録機関 / 照会</th><td>${escHtml(r.ra || "未登録または未確認")} / ${escHtml(meta.source || "doi.org")}（照合日時: ${escHtml(r.checkedAt)}）</td></tr>
+          <tr><th>原稿からの照合項目</th><td>${escHtml(r.hintTitle || "表題は未比較")} ／ ${r.hintYear && r.hintTitle ? r.hintYear + "年" : "年は未比較"}</td></tr>
           <tr><th>取得タイトル</th><td>${escHtml(meta.title || "（書誌取得なし）")}</td></tr>
           <tr><th>著者・発行年</th><td>${escHtml((meta.authors && meta.authors.length ? meta.authors.join(", ") : "—"))} ／ ${escHtml(meta.year || "—")}</td></tr>
           <tr><th>判定の根拠</th><td>${r.reasons.map(escHtml).join("<br>")}</td></tr>
@@ -1524,10 +1607,9 @@
   $("clearBtn").addEventListener("click", () => {
     $("inputText").value = "";
     extractedItems = [];
-    lastResults = [];
-    $("demoBanner").classList.add("hidden");
+    resetResults();
+    $("previewList").replaceChildren();
     $("previewPanel").classList.add("hidden");
-    $("resultSection").classList.add("hidden");
     $("extractStatus").textContent = "まだ抽出していません。";
   });
 
@@ -1538,28 +1620,31 @@
   });
 
   $("inputText").addEventListener("input", () => {
+    resetResults();
+    $("previewList").replaceChildren();
     extractedItems = [];
     $("previewPanel").classList.add("hidden");
     $("extractStatus").textContent = "原稿を変更しました。識別子を抽出し直してください。";
   });
 
   $("verifyBtn").addEventListener("click", async () => {
-    if (!extractedItems.length) return;
-    $("demoBanner").classList.add("hidden");
+    const selected = extractedItems.filter(canQuery);
+    if (!selected.length) return;
+    resetResults();
     const controls = ["demoInstantBtn", "verifyBtn", "extractBtn", "inputText", "sampleMix", "sampleOrd", "sampleJalc", "clearBtn"].map($);
+    controls.push(...$("previewList").querySelectorAll("input"));
     controls.forEach(control => { control.disabled = true; });
     try {
-      lastResults = [];
-      for (let i = 0; i < extractedItems.length; i++) {
-        $("verifyProgress").textContent = `照会中 (${i + 1} / ${extractedItems.length})：${extractedItems[i].doi}`;
-        const res = await verifyOne(extractedItems[i]);
-        lastResults.push(res);
-        renderResults();
-        if (i + 1 < extractedItems.length) {
-          await new Promise(resolve => setTimeout(resolve, 180));
+      let sent = 0;
+      for (const item of extractedItems) {
+        if (canQuery(item)) {
+          if (sent) await new Promise(resolve => setTimeout(resolve, 180));
+          $("verifyProgress").textContent = `照会中 (${++sent} / ${selected.length})：${item.doi}`;
         }
+        lastResults.push(await verifyOne(item));
       }
-      $("verifyProgress").textContent = `完了（${lastResults.length} 件）`;
+      renderResults();
+      $("verifyProgress").textContent = `完了（照会 ${sent} 件／未照会 ${extractedItems.length - sent} 件）`;
     } finally {
       controls.forEach(control => { control.disabled = false; });
     }
