@@ -38,26 +38,26 @@
     .wrap {
       max-width: 1040px;
       margin: 0 auto;
-      padding: 24px 16px 64px;
+      padding: 18px 16px 56px;
     }
     header {
-      margin-bottom: 20px;
+      margin-bottom: 14px;
     }
     h1 {
-      font-size: 1.55rem;
-      margin: 0 0 6px;
+      font-size: 1.42rem;
+      margin: 0 0 4px;
       letter-spacing: -0.01em;
     }
     .subtitle {
       margin: 0;
       color: var(--muted);
-      font-size: 0.95rem;
+      font-size: 0.9rem;
     }
     .notice-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
       gap: 12px;
-      margin: 16px 0 20px;
+      margin: 0 0 18px;
     }
     .notice {
       background: var(--surface);
@@ -102,17 +102,21 @@
     .samples {
       display: flex;
       flex-wrap: wrap;
-      gap: 8px;
-      margin-bottom: 10px;
+      gap: 6px;
+      margin-top: 10px;
       align-items: center;
+    }
+    .samples-label {
+      font-size: 0.8rem;
+      color: var(--muted);
     }
     .privacy-inline {
       background: #eff6ff;
       border: 1px solid #bfdbfe;
       border-radius: 8px;
-      padding: 8px 12px;
+      padding: 7px 11px;
       margin-bottom: 10px;
-      font-size: 0.85rem;
+      font-size: 0.84rem;
       color: #1e3a8a;
     }
     .privacy-inline strong {
@@ -162,7 +166,7 @@
     }
     textarea {
       width: 100%;
-      min-height: 170px;
+      min-height: 155px;
       padding: 12px;
       border: 1px solid var(--border);
       border-radius: 8px;
@@ -414,37 +418,26 @@
 <body>
 <div class="wrap">
   <header>
-    <h1>ja-doi-check｜日本語原稿の DOI・arXiv 公開前照合チェッカー</h1>
-    <p class="subtitle">Crossref・JaLC（J-STAGE / 国立国会図書館 / CiNii）・DataCite（arXiv）を登録機関ごとに照会し、日本語原稿の出典ミスと取り違えを点検します。</p>
+    <h1>日本語原稿の DOI・arXiv、本当に実在する？</h1>
+    <p class="subtitle">ja-doi-check｜Crossref・JaLC（CiNii）・DataCite を端末内抽出→確認後に一括照合</p>
   </header>
 
-  <div class="notice-grid">
-    <div class="notice">
-      <strong>外部送信の範囲（2段階確認）</strong>
-      原稿の本文は外部サーバーへ送りません。最初に端末内だけで DOI・arXiv ID を抽出し、<strong>送信する識別子と照会先 API</strong> を画面で確認してから照会を実行します。
-    </div>
-    <div class="notice boundary">
-      <strong>照合する範囲</strong>
-      DOI・arXiv ID のある行が対象です。「書誌一致」は表題が合ったことを示します。年は両方に記載がある時に比べます。出典が本文の主張を支えるかは、原文を開いて確認してください。
-    </div>
-  </div>
-
   <section class="card">
-    <h2><span class="step-badge">手順 1</span> 原稿または参考文献リストを貼り付けて抽出（端末内のみ）</h2>
-    <div class="samples">
-      <button type="button" class="primary" id="demoInstantBtn">1クリックで出力例を試す（通信なし・4区分デモ）</button>
-      <button type="button" id="sampleMix">見本1：日本語レポート総合</button>
-      <button type="button" id="sampleOrd">見本2：途中切れ DOI の再現</button>
-      <button type="button" id="sampleJalc">見本3：JaLC 登録の日本語文献のみ</button>
-      <button type="button" id="clearBtn">クリア</button>
-    </div>
     <div class="privacy-inline" id="privacyInline">
-      <strong>送信範囲と端末内処理：</strong>原稿本文は端末内のみで処理し外部へ送りません。照会ボタン（②）を押した時だけ、抽出した <strong>DOI・arXiv ID のみ</strong>を公開 API（<code>doi.org</code> / <code>Crossref</code> / <code>CiNii Research</code> / <code>DataCite</code> / <code>OpenAlex</code>）へ送信します。未公開原稿を貼る前に、上の「1クリックで出力例を試す」で結果と差し戻し文面を確認できます。
+      <strong>本文は外へ送りません：</strong>端末内で DOI・arXiv ID だけ抽出し、送信先を確認してから照会します。
     </div>
-    <textarea id="inputText" aria-label="原稿または参考文献リスト" placeholder="参考文献は1行に1件。表題を「」で囲むと登録書誌と比較できます。"></textarea>
+    <textarea id="inputText" aria-label="原稿または参考文献リスト" placeholder="原稿や参考文献リストを貼り付けてください。表題を「」で囲むと登録書誌と比べます。"></textarea>
     <div class="actions">
       <button type="button" class="primary" id="extractBtn">① 識別子をローカル抽出（外部送信なし）</button>
-      <span class="muted" id="extractStatus" role="status">まだ抽出していません。</span>
+      <button type="button" id="demoInstantBtn">1クリックで出力例を試す（通信なし・4区分デモ）</button>
+    </div>
+    <p class="muted" id="extractStatus" role="status" style="margin:8px 0 0;">まだ抽出していません。</p>
+    <div class="samples">
+      <span class="samples-label">見本を入れる：</span>
+      <button type="button" id="sampleMix">日本語レポート総合</button>
+      <button type="button" id="sampleOrd">途中切れ DOI</button>
+      <button type="button" id="sampleJalc">JaLC 和文のみ</button>
+      <button type="button" id="clearBtn">クリア</button>
     </div>
 
     <div id="previewPanel" class="preview-box hidden">
@@ -486,6 +479,17 @@
     <div id="resultsContainer"></div>
   </section>
 
+  <div class="notice-grid">
+    <div class="notice">
+      <strong>外部送信の範囲（2段階確認）</strong>
+      原稿本文は端末内のみで処理し外部へ送りません。照会ボタン（②）を押した時だけ、抽出した <strong>DOI・arXiv ID のみ</strong>を公開 API（<code>doi.org</code> / <code>Crossref</code> / <code>CiNii Research</code> / <code>DataCite</code> / <code>OpenAlex</code>）へ送信します。
+    </div>
+    <div class="notice boundary">
+      <strong>照合する範囲</strong>
+      DOI・arXiv ID のある行が対象です。「書誌一致」は表題が合ったことを示します。年は両方に記載がある時に比べます。出典が本文の主張を支えるかは、原文を開いて確認してください。
+    </div>
+  </div>
+
   <section class="card">
     <details>
       <summary>なぜ JaLC に照会するのか</summary>
@@ -507,10 +511,10 @@
   // DOI の後ろは半角の英数字と記号だけを拾う。和文（を・は・が…）や全角かっこで必ず止まり、原稿の文が照会先へ入らない。
   // JaLC の DOI は半角英数字と - . _ ; ( ) / のみ。Crossref の推奨表現 /^10.\d{4,9}\/[-._;()\/:A-Z0-9]+$/i に、
   // [ ] + %（URL 表記）と < >（Wiley などの古い SICI 形式 10.1002/1529-0131(200002)43:2<259::AID-ANR4>3.0.CO;2-W）を足した。
-  const DOI_RE = /(?:https?:\/\/(?:dx\.)?doi\.org\/|doi\s*[:：]?\s*|(?<![0-9A-Za-z.\-_]))(10\.\d{4,9}\/[A-Za-z0-9\-._;()\/:\[\]+%<>]+)/gi;
-  // 照会先へ送ってよい形。これに合わない文字列は送らない（最後の守り）。
-  const SENDABLE_DOI_RE = /^10\.\d{4,9}\/[A-Za-z0-9\-._;()\/:\[\]+<>]{1,300}$/;
-  const ARXIV_RE = /(?:arxiv\s*:\s*|https?:\/\/arxiv\.org\/(?:abs|pdf)\/)(\d{4}\.\d{4,5}(?:v\d+)?|[a-z-]+(?:\.[A-Z]{2})?\/\d{7}(?:v\d+)?)/gi;
+  const DOI_RE = /(?:https?:\/\/(?:dx\.)?doi\.org\/|\/doi\/(?:(?:abs|full|pdf|epdf|book)\/)?|doi\s*[:：]?\s*|(?<![0-9A-Za-z.\-_\/]))(10\.\d{4,9}\/[A-Za-z0-9\-._;()\/:\[\]+%<>]+)/gi;
+  // 照会先へ送ってよい形。これに合わない文字列は送らない（最後の守り）。# は %23 由来の SICI チェック文字のみ許可（生 DOI_RE は # で止まる）。
+  const SENDABLE_DOI_RE = /^10\.\d{4,9}\/[A-Za-z0-9\-._;()\/:\[\]+<>#]{1,300}$/;
+  const ARXIV_RE = /(?:arxiv\s*[:：]\s*|https?:\/\/arxiv\.org\/(?:abs|pdf|html)\/)(\d{4}\.\d{4,5}(?:v\d+)?|[a-z-]+(?:\.[A-Z]{2})?\/\d{7}(?:v\d+)?)(?![0-9A-Za-z])/gi;
   const YEAR_RE = /(?<!\d)((?:19|20)\d{2})(?!\d)/g;
   const QUOTED_TITLE_RE = /[「『"]([^「」『』"\n]{6,180})[」』"]/g;
 
@@ -643,20 +647,24 @@
   }
 
   // keepBrackets（文字数は変えない。位置がそのまま対応する）：
-  // - 全角のかっこ（）［］｛｝は区切りとして残す（「…2649-2（2020）」「（doi:…）を参照」）。
-  //   ただし英数字に挟まれた短い組（IME が変えた 10.1016/S0140-6736（20）30183-5）は DOI の一部として半角に戻す。
-  // - 半角の文字の直後の全角の ．，； は文の句読点として残す（「…2649-2．Fig.1」）。全角の DOI「１０．１０３８」の ． は半角にする。
-  const FULLWIDTH_BRACKETS = new Set([0xFF08, 0xFF09, 0xFF3B, 0xFF3D, 0xFF5B, 0xFF5D]);
-  const FULLWIDTH_STOPS = new Set([0xFF0E, 0xFF0C, 0xFF1B]);
-  const INNER_BRACKETS_RE = /(?<=[0-9A-Za-z\-])([（［])([0-9A-Za-z:;.\-_]{1,20})([）］])(?=[0-9A-Za-z])/g;
+  // - 全角のかっこ（）［］｛｝＜＞は区切りとして残す（「…2649-2（2020）」「（doi:…）を参照」「…＜PDF＞」）。
+  //   ただし Elsevier PII（S0140-6736（20）30183-5）と SICI（（199603）5:1、（2004）054［）の組だけ半角に戻す。
+  // - 前後どちらかが半角可視文字の全角区切り記号（．，；：／＋！？）は区切りとして残す（全角ハイフン－と＿は常に半角化）。
+  //   ただし DOI プレフィックス直後（10.1038／…）と arXiv パス直後（arxiv.org/abs／…）の ／ だけは半角 / に戻す。
+  const FULLWIDTH_BRACKETS = new Set([0xFF08, 0xFF09, 0xFF3B, 0xFF3D, 0xFF5B, 0xFF5D, 0xFF1C, 0xFF1E]);
+  const FULLWIDTH_STOPS = new Set([0xFF0E, 0xFF0C, 0xFF1B, 0xFF1A, 0xFF0F, 0xFF0B, 0xFF01, 0xFF1F]);
+  const INNER_PII_BRACKETS_RE = /(?<=[0-9A-Za-z\-])([（［])([0-9]{2})([）］])(?=\d{4,}-)/g;
+  const INNER_SICI_BRACKETS_RE = /(?<=[0-9A-Za-z\-])([（［])((?:19|20)\d{2}(?:\d{2})?)([）］])(?=\d+[:\[<])/g;
   function toHalfwidthAscii(text, keepBrackets = false) {
     let out = "";
     for (let i = 0; i < text.length; i++) {
       const code = text.charCodeAt(i);
       const prevCode = i > 0 ? text.charCodeAt(i - 1) : 0;
+      const nextCode = i + 1 < text.length ? text.charCodeAt(i + 1) : 0;
+      const adjHalf = (prevCode >= 0x21 && prevCode <= 0x7E) || (nextCode >= 0x21 && nextCode <= 0x7E);
       if (keepBrackets && FULLWIDTH_BRACKETS.has(code)) {
         out += text[i];
-      } else if (keepBrackets && FULLWIDTH_STOPS.has(code) && prevCode >= 0x21 && prevCode <= 0x7E) {
+      } else if (keepBrackets && FULLWIDTH_STOPS.has(code) && adjHalf) {
         out += text[i];
       } else if (code >= 0xFF01 && code <= 0xFF5E) {
         out += String.fromCharCode(code - 0xFEE0);
@@ -667,23 +675,59 @@
       }
     }
     if (keepBrackets) {
-      out = out.replace(INNER_BRACKETS_RE, (_, op, inner, cl) =>
-        (op === "（" ? "(" : "[") + inner + (cl === "）" ? ")" : "]"));
+      const restore = (_, op, inner, cl) =>
+        (op === "（" ? "(" : "[") + inner + (cl === "）" ? ")" : "]");
+      out = out.replace(INNER_PII_BRACKETS_RE, restore);
+      out = out.replace(INNER_SICI_BRACKETS_RE, restore);
+      out = out.replace(/(10\.\d{4,9})／/g, "$1/");
+      out = out.replace(/(arxiv\.org\/(?:abs|pdf|html))／/gi, "$1/");
     }
     return out;
   }
 
-  // DOI の終わりを決める。左から読み、対の無い閉じかっこ（「…)Appendix」「…](https://…)」）、
-  // 数字で始まらない <（HTML のタグ、＜PDF＞）、次の DOI の前の ; で切る。SICI の <259::AID-ANR4> は残る。
-  // 続いて末尾の句読点・閉じていない開きかっこ・「(2020)」の年・出版社 URL の /full などを除く。
+  // 末尾の対応する括弧ブロック（入れ子含む (...) や [...]）を1段取り除く
+  function stripTrailingBracketGroup(doi) {
+    const slash = doi.indexOf("/");
+    const last = doi[doi.length - 1];
+    if (last !== ")" && last !== "]") return doi;
+    const op = last === ")" ? "(" : "[";
+    let depth = 0;
+    for (let i = doi.length - 1; i > slash; i--) {
+      const c = doi[i];
+      if (c === last) depth++;
+      else if (c === op) {
+        depth--;
+        if (depth === 0) {
+          if (i > slash + 1 && doi.length - i <= 80) return doi.slice(0, i);
+          return doi;
+        }
+      }
+    }
+    return doi;
+  }
+
+  // DOI の終わりを決める。
+  // 1) % 表記は復号後に空白・和文・DOI 許可外文字が出た位置で即切断する（壊れた % もそこで切る）。%23 由来 # は許可。
+  // 2) 左から読み、対の無い閉じかっこ・未閉鎖の開きかっこ・数字で始まらない <・次の DOI 前の ;・SICI 以外の ;＋英字で切る。
+  // 3) 末尾の句読点・閉じていない開きかっこ・末尾の引用番号/注記 [1]/(2020)/(rev(2)-...)・出版社 URL の /full 等を除く。
   function cleanDoiTail(doi) {
     const orig = doi;
     const notes = [];
     if (/%[0-9A-Fa-f]{2}/.test(doi)) {
       try {
         const decoded = decodeURIComponent(doi);
-        if (decoded !== doi) { doi = decoded; notes.push("URL の % 表記を戻した"); }
-      } catch (_) { /* 壊れた % 表記はそのまま */ }
+        if (decoded !== doi) {
+          doi = decoded;
+          notes.push("URL の % 表記を戻した");
+        }
+      } catch (_) {
+        const idx = doi.indexOf("%");
+        if (idx >= 0) doi = doi.slice(0, idx);
+      }
+      const badMatch = doi.match(/[^A-Za-z0-9\-._;()\/:\[\]+<>#]/);
+      if (badMatch) doi = doi.slice(0, badMatch.index);
+    } else if (doi.includes("%")) {
+      doi = doi.slice(0, doi.indexOf("%"));
     }
     const before = doi;
     const openerOf = { ")": "(", "]": "[", ">": "<" };
@@ -691,24 +735,30 @@
     for (let i = 0; i < doi.length; i++) {
       const c = doi[i];
       if (c === "(" || c === "[") {
-        stack.push(c);
+        stack.push({ ch: c, idx: i });
       } else if (c === "<") {
         if (!/[0-9]/.test(doi[i + 1] || "")) { doi = doi.slice(0, i); break; }
-        stack.push(c);
+        stack.push({ ch: c, idx: i });
       } else if (openerOf[c]) {
-        if (stack[stack.length - 1] === openerOf[c]) stack.pop();
+        if (stack.length && stack[stack.length - 1].ch === openerOf[c]) stack.pop();
         else { doi = doi.slice(0, i); break; }
-      } else if (c === ";" && /^;\s*10\.\d{4,9}\//.test(doi.slice(i))) {
-        doi = doi.slice(0, i); break;
+      } else if (c === ";") {
+        if (/^;\s*10\.\d{4,9}\//.test(doi.slice(i))) { doi = doi.slice(0, i); break; }
+        if (stack.length === 0 && !/\.CO$/i.test(doi.slice(0, i)) && /^;[A-Za-z]/.test(doi.slice(i))) {
+          doi = doi.slice(0, i); break;
+        }
       }
+    }
+    if (stack.length > 0) {
+      doi = doi.slice(0, stack[0].idx);
     }
     let prev;
     do {
       prev = doi;
       doi = doi.replace(/[.,;:!?+]+$/, "");
       doi = doi.replace(/[(\[<]+$/, "");
-      doi = doi.replace(/\((?:19|20)\d{2}[a-z]?\)$/, "");
-      doi = doi.replace(/\/(?:full|abstract|pdf|epdf|html|fulltext)$/i, "");
+      doi = stripTrailingBracketGroup(doi);
+      doi = doi.replace(/\/(?:full|abstract|pdf|epdf|html|fulltext|meta|references|citedby)$/i, "");
       if (doi.endsWith("/") && doi.indexOf("/") < doi.length - 1) doi = doi.slice(0, -1);
       for (const [op, cl] of [["(", ")"], ["[", "]"], ["<", ">"]]) {
         while (doi.endsWith(cl) && doi.split(cl).length > doi.split(op).length) doi = doi.slice(0, -1);
@@ -750,6 +800,7 @@
         if (doi.length < rawDoi.length && rawDoi.startsWith(doi)) {
           DOI_RE.lastIndex = m.index + prefixLen + doi.length;
         }
+        if (!SENDABLE_DOI_RE.test(doi)) continue;
         const key = doi.toLowerCase();
         if (seenOnLine.has(key)) continue;
         seenOnLine.add(key);
@@ -1225,17 +1276,19 @@
       jalcCinii: "記録なし",
       dataciteOpenAlex: "記録なし"
     };
-    const title = `[誤判定・取りこぼし報告] ${r.doi}（${r.verdict}）`;
+    const safeDoi = SENDABLE_DOI_RE.test(r.doi) ? r.doi : "（DOI形式外・未送信）";
+    const safeUrl = SENDABLE_DOI_RE.test(r.doi) ? (r.landingUrl || `https://doi.org/${encodeDoiPath(r.doi)}`) : "—";
+    const title = `[誤判定・取りこぼし報告] ${safeDoi}（${r.verdict}）`;
     const body = [
       "## 誤判定・取りこぼし報告",
       "※ 原稿の本文は自動入力していません。公開して問題ない情報だけを追記してください。",
       "",
-      `- 対象識別子: \`${r.doi}\` (${r.kind || "doi"})`,
+      `- 対象識別子: \`${safeDoi}\` (${r.kind || "doi"})`,
       `- ツール判定: ${r.verdict}`,
       `- 登録機関 (RA): ${r.ra || "未登録または未確認"}`,
       `- 取得書誌タイトル（公開API）: ${(r.meta && r.meta.title) || "（取得なし）"}`,
       `- 照合日時: ${r.checkedAt || "-"}`,
-      `- 原文リンク: ${r.landingUrl || `https://doi.org/${encodeDoiPath(r.doi)}`}`,
+      `- 原文リンク: ${safeUrl}`,
       "",
       "### 4系統の応答",
       `- doi.org (doiRA / Handle): ${s.doiOrg}`,

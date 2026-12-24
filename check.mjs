@@ -130,12 +130,41 @@ if (!live) {
     ["doi:10.1038/s41586-020-2649-2＜PDF＞", numpy],
     ["doi:10.1038/s41586-020-2649-2(要確認)", numpy],
     ["<p>doi:10.1038/s41586-020-2649-2</p>", numpy],
-    ["https://onlinelibrary.wiley.com/doi/10.1002/anie.202000001/full を見た", "10.1002/anie.202000001"]
+    ["https://onlinelibrary.wiley.com/doi/10.1002/anie.202000001/full を見た", "10.1002/anie.202000001"],
+    // 2026-12-25 監査で見つけた境界ケース（引用番号・注記・全角区切り・%エンコード・arXiv html）
+    ["[10.1038/s41586-020-2649-2][SECRET_REF] を確認。", numpy],
+    ["doi:10.11517/jjsai.38.1_1[1] を確認。", jalc],
+    ["doi:10.1038/s41586-020-2649-2(SECRET_CLIENT) を参照。", numpy],
+    ["doi:10.11517/jjsai.38.1_1(Fig.1)を参照。", jalc],
+    ["doi:10.1038/s41586-020-2649-2;SECRET_NOTE を要確認。", numpy],
+    ["doi:10.1038/s41586-020-2649-2：SECRET_CORP を参照。", numpy],
+    ["doi:10.11517/jjsai.38.1_1／SECRET_DIV を参照。", jalc],
+    ["doi:10.1038/s41586-020-2649-2（2020）SECRET_AUTHOR による。", numpy],
+    ["doi:10.1038/s41586-020-2649-2（2020）12頁を参照。", numpy],
+    ["https://doi.org/10.1038/s41586-020-2649-2%E3%80%82", numpy],
+    ["https://doi.org/10.11517/jjsai.38.1_1%20(2023)", jalc],
+    ["https://arxiv.org/html/1706.03762 を参照。", "10.48550/arXiv.1706.03762"],
+    ["arXiv：1706.03762 を参照。", "10.48550/arXiv.1706.03762"],
+    // 2026-12-25 codex-mid の反例（未閉鎖開きかっこ・全角末尾数字・入れ子注記・全角ハイフン/スラッシュ・1桁巻号SICI・%23 SICI）
+    ["10.1038/s41586-020-2649-2%28ClientA%20internal%29", numpy],
+    ["10.1038/s41586-020-2649-２：ClientA", numpy],
+    ["10.1038/s41586-020-2649-2(rev(2)-ClientA)", numpy],
+    ["10.1038/s41586-020-2649-2（2026）1234-ClientA", numpy],
+    ["10.1038／s41586-020-2649-2", numpy],
+    ["10.1038/s41586－020-2649-2", numpy],
+    ["https://arxiv.org/abs／2403.04692v1", "10.48550/arXiv.2403.04692"],
+    ["10.1002/(sici)1099-0836（199603）5:1<30::aid-bse38>3.0.co;2-q", "10.1002/(sici)1099-0836(199603)5:1<30::aid-bse38>3.0.co;2-q"],
+    ["https://doi.org/10.1002/(SICI)1521-3951(199911)216:1<135::AID-PSSB135>3.0.CO;2-%23", "10.1002/(SICI)1521-3951(199911)216:1<135::AID-PSSB135>3.0.CO;2-#"]
   ];
   assert.deepEqual(
     Array.from(api.extractCitations("doi:10.1038/s41586-020-2649-2；10.1126/science.abc1234"), it => it.doi),
     [numpy, "10.1126/science.abc1234"], "；でつないだ2つを2件にする");
+  assert.deepEqual(
+    Array.from(api.extractCitations("Transformer「Attention Is All You Need」 https://arxiv.org/html/1706.03762 と arXiv:hep-th/9901001"), it => it.doi),
+    ["10.48550/arXiv.1706.03762", "10.48550/arXiv.hep-th/9901001"], "arXiv /html/ と旧形式を両方拾い表題を誤紐付けしない");
   assert.equal(api.extractCitations("仕様はv10.2026/clientA-draftを参照。").length, 0, "語の途中の 10. は拾わない");
+  assert.equal(api.extractCitations("https://intranet.example/cases/10.1234/ClientA を参照。").length, 0, "社内URLのパスを裸DOIとして拾わない");
+  assert.equal(api.extractCitations("https://arxiv.org/html/2403.046921 を参照。").length, 0, "余分な桁のあるarXiv URLを別論文に化けさせない");
   for (const [draftLine, expected] of inText) {
     const found = api.extractCitations(draftLine);
     assert.ok(found.length >= 1, draftLine);
@@ -147,13 +176,15 @@ if (!live) {
       const sent = decodeURIComponent(url);
       assert.ok(!/[^\x21-\x7E]/.test(sent), "非ASCIIを送信: " + sent);
       assert.ok(sent.includes(expected), "違う番号を送信: " + sent);
+      assert.ok(!/SECRET_|ClientA|Fig\.1/.test(sent), "原稿の注記が送信された: " + sent);
     }
   }
   calls.length = 0;
   const notId = await api.verifyOne({ lineNo: 1, kind: "doi", doi: "10.1038/s41586-020-2649-2を参照します", context: "" });
   assert.equal(calls.length, 0, "DOI の形でない文字列は送らない");
   assert.equal(notId.verdict, unknown);
-  console.log("PASS 文中のDOI " + (inText.length + 2) + "形で、照会先へ送る文字列は識別子だけ（和文・かっこ・問い合わせ部を含まない）／DOIの形でない文字列は送信0件");
+  assert.ok(!decodeURIComponent(api.buildIssueUrl(notId)).includes("を参照します"), "DOI形式外はIssue下書きにも入れない");
+  console.log("PASS 文中のDOI " + (inText.length + 5) + "形で、照会先へ送る文字列は識別子だけ（和文・かっこ・注記・問い合わせ部を含まない）／DOIの形でない文字列は送信0件");
 }
 console.log("判定 " + (cases.length - failures) + "/" + cases.length);
 if (failures) process.exitCode = 1;
