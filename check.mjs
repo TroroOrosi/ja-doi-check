@@ -33,6 +33,9 @@ const testFetch = async (url, options) => {
   if (doi.toLowerCase() === "10.1056/nejmsb020632") {
     return response({message: {title: ["Solid-Organ Transplantation in HIV-Infected Patients"], issued: {"date-parts": [[2002]]}}});
   }
+  if (doi === "10.1371/journal.pone.0193972") {
+    return response({message: {title: ["Teaching medicine with the help of “Dr. House”"], issued: {"date-parts": [[2018]]}}});
+  }
   return response({message: {title: ["Array programming with NumPy"], issued: {"date-parts": [[2020]]}}});
 };
 const context = vm.createContext({fetch: testFetch, AbortController, setTimeout, clearTimeout});
@@ -248,6 +251,7 @@ const nejm = "10.1056/NEJMsb020632";
 const references = [
   ["APA・正しい表題", `${apa} https://doi.org/${numpy}`, numpy, good, "Array programming with NumPy", 2020],
   ["APA・別表題", `${apa.replace("Array programming with NumPy", "Testing Robustness in Public Transit")} https://doi.org/${numpy}`, numpy, mismatch, "Testing Robustness in Public Transit", 2020],
+  ["APA・表題中の引用符と略称", "Jerrentrup, A., Mueller, T., Glowalla, U., Herder, M., Henrichs, N., Neubauer, A., & Schaefer, J. R. (2018). Teaching medicine with the help of “Dr. House.” PLoS ONE, 13(3), Article e0193972. https://doi.org/10.1371/journal.pone.0193972", "10.1371/journal.pone.0193972", good, "Teaching medicine with the help of “Dr. House.”", 2018],
   ["和文・正しい表題", `${japanese} https://doi.org/${jalc}`, jalc, good, "巻頭言「刺激ある AI コミュニティの復活」", 2023],
   ["和文・別表題", `${japanese.replace("巻頭言「刺激ある AI コミュニティの復活」", "地方鉄道の乗客数を予測する方法")} https://doi.org/${jalc}`, jalc, mismatch, "地方鉄道の乗客数を予測する方法", 2023],
   ["Vancouver・正しい表題", `${vancouver} doi: ${nejm}`, nejm, good, "Solid-organ transplantation in HIV-infected patients", 2002],

@@ -818,7 +818,19 @@
     const vancouver = apa ? null : line.match(/^(?<fields>.+)[.。]\s*(?<year>(?:19|20)\d{2})(?:\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)(?:\s+\d{1,2})?)?\s*;\s*\d{1,5}(?:\s*\([\w-]+\))?\s*:\s*[a-z]?\d+(?:\s*[-‐‑–—−]\s*[a-z]?\d+)?[.。]?$/iu);
     const match = apa || vancouver;
     if (!match) return null;
-    const fields = match.groups.fields.trim().split(/[.?!]\s+|[。！？]\s*/u).map(field => field.trim());
+    const fieldText = match.groups.fields.trim();
+    const plain = fieldText.replace(QUOTED_TITLE_RE, quoted =>
+      "x".repeat(quoted.length - 2) + (/[.!?。！？].$/u.test(quoted) ? "." + quoted.at(-1) : "xx")
+    );
+    let separators = [...plain.matchAll(/[.?!]\s+|[。！？]\s*/gu)];
+    if (apa && !separators.length) separators = [...plain.matchAll(/(?<=[.!?。！？]["”」』])\s+/gu)];
+    const fields = [];
+    let start = 0;
+    for (const separator of separators) {
+      fields.push(fieldText.slice(start, separator.index).trim());
+      start = separator.index + separator[0].length;
+    }
+    fields.push(fieldText.slice(start).trim());
     const authors = apa ? apa.groups.authors.trim() : fields.shift();
     const year = Number(match.groups.year);
     const [title, journal] = fields;
