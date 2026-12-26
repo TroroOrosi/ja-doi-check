@@ -26,10 +26,13 @@ const testFetch = async (url, options) => {
     if (requested.endsWith("wrong-cinii")) return response({items: [unrelated]});
     return response({items: [
       unrelated,
-      {title: "巻頭言「刺激ある AI コミュニティの復活」", "dc:identifier": [{"@type": "cir:DOI", "@value": requested}]}
+      {title: "巻頭言「刺激ある AI コミュニティの復活」", "dc:date": "2023", "dc:identifier": [{"@type": "cir:DOI", "@value": requested}]}
     ]});
   }
   if (url.includes("wrong-cinii")) return response({}, 404);
+  if (doi.toLowerCase() === "10.1056/nejmsb020632") {
+    return response({message: {title: ["Solid-Organ Transplantation in HIV-Infected Patients"], issued: {"date-parts": [[2002]]}}});
+  }
   return response({message: {title: ["Array programming with NumPy"], issued: {"date-parts": [[2020]]}}});
 };
 const context = vm.createContext({fetch: testFetch, AbortController, setTimeout, clearTimeout});
@@ -238,6 +241,46 @@ if (!live) {
   console.log("PASS 文中のDOI " + (inText.length + 5) + "形で、照会先へ送る文字列は識別子だけ（和文・かっこ・注記・問い合わせ部を含まない）／DOIの形でない文字列は送信0件");
 }
 console.log("判定 " + (cases.length - failures) + "/" + cases.length);
+const apa = "Harris, C. R. (2020). Array programming with NumPy. Nature, 585, 357–362.";
+const japanese = "服部 宏充（２０２３）．巻頭言「刺激ある AI コミュニティの復活」．人工知能，３８（１），１．";
+const vancouver = "[1] Halpern SD, Ubel PA, Caplan AL. Solid-organ transplantation in HIV-infected patients. N Engl J Med. 2002 Jul 25;347(4):284-7.";
+const nejm = "10.1056/NEJMsb020632";
+const references = [
+  ["APA・正しい表題", `${apa} https://doi.org/${numpy}`, numpy, good, "Array programming with NumPy", 2020],
+  ["APA・別表題", `${apa.replace("Array programming with NumPy", "Testing Robustness in Public Transit")} https://doi.org/${numpy}`, numpy, mismatch, "Testing Robustness in Public Transit", 2020],
+  ["和文・正しい表題", `${japanese} https://doi.org/${jalc}`, jalc, good, "巻頭言「刺激ある AI コミュニティの復活」", 2023],
+  ["和文・別表題", `${japanese.replace("巻頭言「刺激ある AI コミュニティの復活」", "地方鉄道の乗客数を予測する方法")} https://doi.org/${jalc}`, jalc, mismatch, "地方鉄道の乗客数を予測する方法", 2023],
+  ["Vancouver・正しい表題", `${vancouver} doi: ${nejm}`, nejm, good, "Solid-organ transplantation in HIV-infected patients", 2002],
+  ["Vancouver・別表題", `${vancouver.replace("Solid-organ transplantation in HIV-infected patients", "Seasonal patterns in urban traffic")} doi: ${nejm}`, nejm, mismatch, "Seasonal patterns in urban traffic", 2002],
+  ["DOI が直後の別行", `${apa}\nhttps://doi.org/${numpy}`, numpy, good, "Array programming with NumPy", 2020],
+  ["表題と誌名の区切りが曖昧", `Harris, C. R. (2020). Array programming with NumPy. J. Comput. Sci., 585, 357–362. ${numpy}`, numpy, unknown, null, 2020],
+  ["本文中の DOI", `2020年に研究を行い、未公開原稿専用の文言を追記した。 ${numpy} を参照。`, numpy, unknown, null, null],
+  ["空行を越えて前の参考文献を使わない", `${apa}\n\nhttps://doi.org/${numpy}`, numpy, unknown, null, null],
+];
+let failedReferences = 0;
+for (const [name, draft, doi, expected, title, year] of references) {
+  calls.length = 0;
+  const items = api.extractCitations(draft);
+  assert.equal(items.length, 1, name);
+  assert.equal(calls.length, 0, name);
+  const [item] = items;
+  assert.equal(item.doi, doi, name);
+  assert.equal(item.hintTitle, title, name);
+  assert.equal(item.hintYear, year, name);
+  assert.ok(item.selected, name);
+  const result = await api.verifyOne(item);
+  assert.ok(calls.length > 0 && calls.every(url => decodeURIComponent(url).includes(doi)), name);
+  assert.ok(!calls.some(url => decodeURIComponent(url).includes("未公開原稿専用の文言")), name);
+  assert.ok(!decodeURIComponent(api.buildIssueUrl(result)).includes("未公開原稿専用の文言"), name);
+  if (name === "DOI が直後の別行") {
+    assert.equal(result.lineNo, 2);
+    assert.ok(result.context.startsWith(apa + "\n"));
+  }
+  if (result.verdict !== expected) failedReferences++;
+  console.log((result.verdict === expected ? "PASS " : "FAIL ") + name + " | " + result.verdict);
+}
+console.log("参考文献書式 " + (references.length - failedReferences) + "/" + references.length);
+failures += failedReferences;
 if (live) {
   const extra = [
     ["博士論文", "田 東（1995）「制御工学におけるRiccati方程式の役割に関する研究」 ｄｏｉ：１０．１１５０１／３１０７２６９。", good],

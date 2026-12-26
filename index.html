@@ -432,7 +432,7 @@
     <div class="privacy-inline" id="privacyInline">
       <strong>原稿は端末内で処理。</strong>番号に注記が混ざっていないか確認し、選んだ番号だけを照会します。
     </div>
-    <textarea id="inputText" spellcheck="false" autocomplete="off" autocorrect="off" aria-label="原稿または参考文献リスト" placeholder="原稿や参考文献リストを貼り付けてください。表題を「」で囲むと登録書誌と比べます。"></textarea>
+    <textarea id="inputText" spellcheck="false" autocomplete="off" autocorrect="off" aria-label="原稿または参考文献リスト" placeholder="原稿や参考文献リストを貼り付けてください。"></textarea>
     <div class="actions">
       <button type="button" class="primary" id="extractBtn">① 識別子をローカル抽出（外部送信なし）</button>
       <button type="button" id="demoInstantBtn">1クリックで出力例を試す（通信なし・4区分デモ）</button>
@@ -808,6 +808,28 @@
       && (item.selected ?? autoSelect(item.doi));
   }
 
+  // 誌名・巻号・ページまで書かれた引用だけを、書式に沿って分ける。
+  // 題と誌名の区切りが複数考えられる場合は、誌名や題の一部を比較に使わない。
+  function readReference(text) {
+    const line = toHalfwidthAscii(text.replace(/．/g, "。")).trim()
+      .replace(/^(?:\[\d+\]|\d+[.)、。])\s*/, "");
+    if (line.length > 1000) return null;
+    const apa = line.match(/^(?<authors>[^()]+)\((?<year>(?:19|20)\d{2})[a-z]?\)\s*[.。]?\s*(?<fields>.+)[,、]\s*\d{1,5}(?:\s*\([\w-]+\))?\s*[,、]\s*(?:Article\s+|pp?\.\s*)?[a-z]?\d+(?:\s*[-‐‑–—−〜～]\s*[a-z]?\d+)?\s*頁?[.。]?$/iu);
+    const vancouver = apa ? null : line.match(/^(?<fields>.+)[.。]\s*(?<year>(?:19|20)\d{2})(?:\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)(?:\s+\d{1,2})?)?\s*;\s*\d{1,5}(?:\s*\([\w-]+\))?\s*:\s*[a-z]?\d+(?:\s*[-‐‑–—−]\s*[a-z]?\d+)?[.。]?$/iu);
+    const match = apa || vancouver;
+    if (!match) return null;
+    const fields = match.groups.fields.trim().split(/[.?!]\s+|[。！？]\s*/u).map(field => field.trim());
+    const authors = apa ? apa.groups.authors.trim() : fields.shift();
+    const year = Number(match.groups.year);
+    const [title, journal] = fields;
+    const validAuthors = /^[\p{L}][\p{L}\p{M}\s.,'’\-・、&…]*$/u.test(authors);
+    if (!validAuthors || fields.length !== 2 || !/\p{L}/u.test(journal) ||
+        title.length < 6 || title.length > 360 || !/\p{L}/u.test(title)) {
+      return { title: null, year };
+    }
+    return { title, year };
+  }
+
   function extractCitations(text) {
     const items = [];
     const lines = String(text || "").split(/\r?\n/);
@@ -819,6 +841,7 @@
       let masked = normLine;
       const seenOnLine = new Set();
       const lineItems = [];
+      let firstIdentifierStart = -1;
 
       DOI_RE.lastIndex = 0;
       let m;
@@ -841,6 +864,7 @@
         const key = doi.toLowerCase();
         if (seenOnLine.has(key)) continue;
         seenOnLine.add(key);
+        if (lineItems.length === 0) firstIdentifierStart = m.index;
         masked = masked.replace(m[0].slice(0, prefixLen + doi.length), " ");
         const extractNotes = [...notes];
         if (hadFullwidth && !rawLine.includes(rawDoi)) {
@@ -867,6 +891,7 @@
         const key = doi.toLowerCase();
         if (seenOnLine.has(key)) continue;
         seenOnLine.add(key);
+        if (lineItems.length === 0) firstIdentifierStart = m.index;
         masked = masked.replace(m[0], " ");
         const extractNotes = ["arXiv ID を DataCite DOI へ変換して照会"];
         if (hadFullwidth && !rawLine.includes(rawId)) {
@@ -884,6 +909,11 @@
       }
 
       if (lineItems.length > 0) {
+        const single = lineItems.length === 1;
+        const beforeId = rawLine.slice(0, firstIdentifierStart).replace(/[<＜]\s*$/, "");
+        const afterId = rawLine.slice(firstIdentifierStart + lineItems[0].rawMatch.length);
+        const onlyId = !beforeId.trim() && /^[\s>＞。．.]*$/.test(afterId);
+        const reference = single ? readReference(onlyId ? lines[index - 1] || "" : beforeId) : null;
         YEAR_RE.lastIndex = 0;
         // 閲覧日は発行年に含めない。文中の「2015年に始まった」なども除く。
         masked = masked.replace(/[（(](?:閲覧|参照|確認|アクセス|最終閲覧)?\s*(?:19|20)\d{2}[^()（）]{0,22}(?:閲覧|参照|確認|アクセス)[）)]/g, " ")
@@ -907,8 +937,9 @@
         const titles = papers.length ? papers : books;
         for (const it of lineItems) {
           it.selected = autoSelect(it.doi);
-          it.hintYear = lineItems.length === 1 && years.length === 1 ? years[0] : null;
-          it.hintTitle = lineItems.length === 1 && titles.length === 1 && titles[0].length >= 6 ? titles[0] : null;
+          it.hintYear = reference ? reference.year : single && years.length === 1 ? years[0] : null;
+          it.hintTitle = reference ? reference.title : single && titles.length === 1 && titles[0].length >= 6 ? titles[0] : null;
+          if (reference && onlyId && reference.title) it.context = `${lines[index - 1].trim()}\n${it.context}`;
           items.push(it);
         }
       }
@@ -1231,7 +1262,7 @@
         warnings.push(`年号が1年差（原稿: ${item.hintYear}年 / 登録書誌: ${meta.year}年 — プレプリント版と刊行版の差か要確認）`);
       }
     }
-    if (!item.hintTitle) warnings.push("表題は未比較です。番号と同じ行に論文名を「」で囲んでください。");
+    if (!item.hintTitle) warnings.push("表題は未比較です。「論文名」 DOI の形で1件ずつ貼り直すと比較できます。");
     const normalizedTitle = normalizeForSim(item.hintTitle);
     const normalizedMetaTitle = normalizeForSim(meta.title);
     const titleMatches = Boolean(normalizedTitle) &&

@@ -36,6 +36,20 @@
 | 「Attention Is All You Need」 `10.48550/arXiv.1706.03762` | 書誌一致 | 書誌一致 |
 | Harris (2016) “Array programming with NumPy” `10.1038/s41586-020-2649-2`（2026年12月24日確認） | 書誌の不一致（要確認） | 書誌の不一致（要確認） |
 
+## 参考文献をそのまま貼る試験（2026-12-26）
+
+`node check.mjs --live` は基本判定10/10、参考文献書式10/10、追加5/5でした。正しい表題と別の表題を比べる組では、著者・発行年・誌名・巻号・ページ・DOI を固定しました。入力全文と期待値は [check.mjs](./check.mjs) にあります。
+
+| 入力 | 件数 | 実測判定 |
+|---|---:|---|
+| APA 形式の NumPy 論文 | 2 | 正しい表題は一致、別表題は不一致 |
+| 全角の年・巻号を含む和文の巻頭言（JaLC） | 2 | 正しい表題は一致、別表題は不一致 |
+| Vancouver 形式の医学論文 | 2 | 正しい表題は一致、別表題は不一致 |
+| DOI を参考文献の直後の行に貼り付け | 1 | 書誌一致 |
+| 表題と誌名の境界が曖昧・本文中の DOI・空行を挟んだ DOI | 3 | 確認できなかった |
+
+書式は [APA の雑誌論文の例](https://apastyle.apa.org/style-grammar-guidelines/references/examples/journal-article-references) と [NLM の参考文献の例](https://www.nlm.nih.gov/bsd/uniform_requirements.html) を参照しました。和文の書誌と巻号は [J-STAGE の掲載号](https://www.jstage.jst.go.jp/browse/jjsai/38/1/_contents/-char/ja) で確認できます。
+
 ## モック検証（追加の境界条件：`node check.mjs`）
 
 - **CiNii は近い識別子で代用しない**：返却レコードの `cir:DOI` が要求 DOI と完全一致しない場合は「確認できなかった」とする（PASS）
